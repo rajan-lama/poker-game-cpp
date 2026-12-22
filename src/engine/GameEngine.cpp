@@ -85,8 +85,12 @@ namespace poker::engine
             {
                 return R::failure(EngineError::DuplicatePlayerId);
             }
-            players.emplace_back(registration.id, std::move(registration.name), registration.type,
-                                 config.startingChips);
+            const ChipAmount buyIn = registration.startingChips.value_or(config.startingChips);
+            if (buyIn.isZero())
+            {
+                return R::failure(EngineError::InvalidStartingChips);
+            }
+            players.emplace_back(registration.id, std::move(registration.name), registration.type, buyIn);
         }
 
         return R::success(GameEngine(std::move(config), std::move(players), std::move(random)));

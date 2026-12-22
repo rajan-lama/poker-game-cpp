@@ -36,6 +36,7 @@ This file replaces the open-decision registers in the archived
 | D-19  | Initial button seat       | The first button goes to `GameConfig::dealerStartingSeat` (default: first registered player), or the next playing seat. Later hands use the moving button (D-07).               | GAME_RULES §7.1                       |
 | D-20  | Uncalled bets and pots    | An unmatched excess is returned to its owner and is not a pot. Pots are built from the contribution levels of players who have not folded; folded chips stay in the pots they reach. Players with no chips after settlement are Eliminated. | GAME_RULES §8.4–8.6                   |
 | D-21  | Automatic progression     | The engine, not the caller, advances streets. When fewer than two players can still bet, the remaining streets are dealt at once with no betting round. `advancePhase()` is not part of the public API. | CLASS_DESIGN §5.1                     |
+| D-22  | Variant rules extraction  | `IGameRules` and per-variant rule classes are introduced in Phase 9, when Five-Card Draw gives a second real shape. Until then `VariantLayout` holds the data that differs between Hold'em and Omaha (private cards, street sizes, showdown card-use rule). | CLASS_DESIGN §7                       |
 
 ## 2. Deferred Decisions
 

@@ -362,6 +362,10 @@ When more than five cards are available:
 
 `tests/unit/cli/` tests the terminal layer without a terminal. `CliApplication` takes an `IPlayerInput` and an output stream, so scripted games run in memory. Covered: command parsing (including bad amounts), option parsing, rendering of narration and screens, whole scripted hands, and invalid input leaving the engine untouched. The privacy tests split the output at every screen clear and check that each turn screen shows exactly the cards of the player who was handed the device, that the screen before it (the hand-over prompt) shows no cards, that a hand won by folding reveals nothing, and that a new hand starts with a hand-over even when the same player acts first again.
 
+## 5.5d Predefined Game Scenarios
+
+`tests/unit/engine/GameScenarioTests.cpp` plays complete hands with every card fixed. `tests/fixtures/StackedRandomProvider.hpp` is a random provider that makes `Deck::shuffle` produce a requested deck: it replays the Fisher-Yates shuffle backwards and checks the bounds it is asked for, so a change to the shuffle fails loudly. `handDeck(holesBySeat, board, dealerSeat)` builds the top of a deck in dealing order with filler burn cards. Each scenario states in a comment how its expected payout is computed by hand. This is the one place deterministic outcomes are asserted; the engine and simulation tests use seeded random shuffles.
+
 ## 5.6 Exhaustive Count Verification
 
 The evaluator classifies all 2,598,960 five-card hands, and the totals must equal the exact combinatorial counts: 1,302,540 high card, 1,098,240 one pair, 123,552 two pair, 54,912 three of a kind, 10,200 straight, 5,108 flush, 3,744 full house, 624 four of a kind, and 40 straight flushes (of which 4 are royal flushes). These numbers come from combinatorics, not from the implementation, so the test is an independent oracle (`HandEvaluatorExhaustiveTests.cpp`).

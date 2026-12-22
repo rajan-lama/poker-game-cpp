@@ -31,6 +31,7 @@ namespace poker::engine
         InvalidPlayerCount,
         DuplicatePlayerId,
         InvalidPlayerName,
+        InvalidStartingChips, ///< A player's own buy-in is zero.
         InvalidDealerSeat,
         InvalidPhase,         ///< The operation is not allowed in the current phase.
         SessionOver,          ///< Fewer than two players can still play.
@@ -43,6 +44,8 @@ namespace poker::engine
         domain::PlayerId id;
         std::string name;
         domain::PlayerType type = domain::PlayerType::Human;
+        /// This player's buy-in. Empty means GameConfig::startingChips. Must not be zero.
+        std::optional<domain::ChipAmount> startingChips = std::nullopt;
     };
 
     /// Runs a game session: registers players, plays hands through the phases of the

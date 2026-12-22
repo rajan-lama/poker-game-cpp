@@ -616,6 +616,8 @@ Five-Card Draw:
 
 ## 7.1 IGameRules
 
+**Status:** Not yet implemented (DECISIONS.md D-22). `engine::VariantLayout` carries the Hold'em/Omaha differences until Phase 9 introduces this contract.
+
 **Responsibility:** Define the common poker variant contract.
 
 Conceptual operations:

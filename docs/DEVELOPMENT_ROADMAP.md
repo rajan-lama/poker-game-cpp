@@ -370,6 +370,8 @@ Every pot must be awarded only to eligible players.
 
 **Objective:** Deliver the first fully playable poker variant.
 
+**Status:** Complete, with a scope change (DECISIONS.md D-22). The playable Hold'em engine (blinds, four betting rounds, burn cards, showdown, pots) was delivered by Phases 3, 5 and 7. This phase added the missing piece, complete predefined game scenarios: `StackedRandomProvider` lets a test fix every card while the engine runs unchanged, and `PlayerRegistration::startingChips` allows unequal buy-ins. `tests/unit/engine/GameScenarioTests.cpp` plays nine hands with hand-computed payouts (flush vs pair, odd-chip split, three all-ins with side pot and returned bet, short big blind, raise/bet/fold arithmetic, all-in elimination, Omaha 2+3 versus Hold'em, two stacked hands). The extraction of an `IGameRules` abstraction and `TexasHoldemRules`/`OmahaRules` classes is moved to Phase 9: Hold'em and Omaha differ only in data (`VariantLayout`), so an interface now would be speculative; Five-Card Draw is the first variant with a different shape (draw phase, no board) and will drive the design.
+
 ### Components
 
 - TexasHoldemRules

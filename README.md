@@ -274,7 +274,7 @@ Development will proceed incrementally.
 | 3     | Game state and orchestration | Complete |
 | 4     | Betting engine               | Complete |
 | 5     | Pot management               | Complete |
-| 6     | Texas Hold'em                | Planned |
+| 6     | Texas Hold'em                | Complete (rules extraction moved to Phase 9) |
 | 7     | CLI interface                | Complete |
 | 8     | Omaha                        | Planned |
 | 9     | Five-Card Draw               | Planned |
