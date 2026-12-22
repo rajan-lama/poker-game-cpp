@@ -210,7 +210,7 @@ A reliable standalone poker hand evaluator.
 
 **Objective:** Implement the shared poker game lifecycle.
 
-**Status:** Complete, with this scope: Texas Hold'em and Omaha lifecycles (Five-Card Draw is rejected until Phase 9). Fold is the only supported action; the other actions are rejected as unsupported until the BettingEngine (Phase 4). No chips move: blinds, antes, and settlement come with Phases 4 and 5. `advancePhase()` is public only until betting completion can drive progression; Phase 4 makes it internal.
+**Status:** Complete (Hold'em and Omaha lifecycles; Five-Card Draw is rejected until Phase 9). Originally delivered fold-only with a caller-driven `advancePhase()`; Phase 5 replaced both with full betting and automatic progression.
 ### Components
 
 - GameEngine
@@ -261,7 +261,7 @@ A basic game lifecycle without variant-specific betting or settlement complexity
 
 **Objective:** Implement poker betting rules independently of presentation.
 
-**Status:** Complete as a standalone component (No-Limit, Pot-Limit, Fixed-Limit, antes, blinds, short all-ins and reopening, `legalActions`). Integration into `GameEngine` is deferred to Phase 5, together with the PotManager, so that chips are never taken from stacks without a settlement. `BettingRound`, `BettingAction` and `BettingResult` from the original component list are covered by `ActionKind`, `ActionOutcome` and `ActionError`.
+**Status:** Complete as a standalone component (No-Limit, Pot-Limit, Fixed-Limit, antes, blinds, short all-ins and reopening, `legalActions`). Integrated into `GameEngine` in Phase 5, together with the PotManager, so that chips are never taken from stacks without a settlement. `BettingRound`, `BettingAction` and `BettingResult` from the original component list are covered by `ActionKind`, `ActionOutcome` and `ActionError`.
 
 ### Components
 
@@ -321,6 +321,8 @@ A betting engine that can operate independently of CLI or GUI.
 ## Phase 5: Pot Management and Settlement
 
 **Objective:** Correctly manage contributions, main pots, side pots, and winnings.
+
+**Status:** Complete. `PotManager` (calculate, settle, pay) and `ShowdownEvaluator` are implemented; `GameEngine` now uses the BettingEngine, collects antes and blinds, runs betting rounds, runs the board out when nobody can bet, settles at showdown or when everyone folds, and eliminates busted players. There is no separate `SettlementManager` or `SidePot` class: pots are the `Pot` value type and settlement is `PotManager::settle`. Phase 3 and Phase 4 integration notes are resolved here; `advancePhase()` was removed from the public API.
 
 ### Components
 

@@ -6,6 +6,7 @@ namespace poker::engine
     enum class ActionError
     {
         NoActiveRound,       ///< No betting round is in progress.
+        UnknownPlayer,       ///< No such player at this table.
         InvalidSeat,         ///< The seat does not exist or is not in this hand.
         PlayerCannotAct,     ///< Folded or all-in.
         NotPlayersTurn,

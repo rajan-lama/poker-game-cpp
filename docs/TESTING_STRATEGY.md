@@ -352,7 +352,7 @@ When more than five cards are available:
 
 ## 5.5a Engine Lifecycle Simulation
 
-`tests/simulation/EngineSimulationTests.cpp` plays 400 seeded games (2–9 players, Hold'em and Omaha, four hands each) with random folds and phase advances. After every step it checks: chip conservation, no duplicate card across hole cards and board, board size for the phase, only an active player is asked to act, hole cards never appear in the public view before showdown, and every reported phase change is a valid transition. Seeds are included in failure messages.
+`tests/simulation/EngineSimulationTests.cpp` plays 300 seeded sessions (2–9 players, Hold'em and Omaha, all three betting structures, random stacks and antes, up to 40 hands each) with moves drawn at random from each player's legal actions. After every step it checks: chip conservation (stacks plus pot), pot equals contributions, no duplicate card, board size for the phase, only an active player is asked to act and always has legal actions, hole cards never appear in the public view before showdown, hole-card events are private, every phase change is valid, eliminated players hold no chips, and a completed hand has paid out its pot. It also asserts that the run produced enough eliminations and showdowns to be meaningful. Seeds are included in failure messages.
 
 ## 5.5b Betting Simulation
 

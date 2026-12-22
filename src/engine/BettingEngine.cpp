@@ -1,5 +1,7 @@
 #include "poker/engine/BettingEngine.hpp"
 
+#include "poker/engine/TurnManager.hpp"
+
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -355,7 +357,7 @@ namespace poker::engine
         {
             owing[seat] = pending_[seat] && canAct(players, seat);
         }
-        currentActor_ = nextSeatAfter(owing, after);
+        currentActor_ = TurnManager::nextToAct(owing, after);
     }
 
     void BettingEngine::beginPreFlopRound(std::vector<Player>& players, const BlindPositions& positions,

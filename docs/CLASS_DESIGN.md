@@ -399,7 +399,7 @@ The action flow should be:
 
 **Responsibility:** Coordinate the complete poker game.
 
-### Implemented state (Phase 3)
+### Implemented state
 
 | Attribute       | Type                                  |
 | --------------- | ------------------------------------- |
@@ -407,29 +407,35 @@ The action flow should be:
 | players         | Players in seat order                 |
 | random          | Injected IRandomProvider (owned)      |
 | dealerManager   | DealerManager                         |
+| betting         | BettingEngine (contribution ledger)   |
 | deck, community | Deck and the community Hand           |
 | phase           | GamePhase                             |
 | positions       | Dealer and blind seats of the hand    |
 
-Later phases add the `BettingEngine`, `PotManager`, and the variant rules (`IGameRules`).
+The variant rules (`IGameRules`) arrive in Phase 6; until then dealing counts and the showdown card-use rule come from `VariantLayout`.
 
 ### Public Methods
 
 | Method                | Responsibility                                                              |
 | --------------------- | --------------------------------------------------------------------------- |
 | `create`              | Validate the configuration and players; seat players clockwise              |
-| `startHand`           | Place or move the button, shuffle, deal hole cards, open the first betting phase |
-| `processAction`       | Validate and apply a player action (Fold only until Phase 4)                |
-| `advancePhase`        | Move to the next phase, dealing community cards (see scope note)            |
+| `startHand`           | Place or move the button, collect antes and blinds, shuffle, deal, open pre-flop betting |
+| `processAction`       | Validate and apply a player action, then advance the hand as far as it can go |
 | `publicView`          | Public view with no private cards                                           |
-| `playerView`          | Public view plus the viewer's own hole cards                                |
+| `playerView`          | Public view plus the viewer's own hole cards and, on their turn, their legal actions |
 | `phase`, `handNumber`, `currentPlayer`, `isSessionOver` | Read-only queries              |
 
-Every operation returns `Result<Events, EngineError>`: on success the events it produced, on failure no state change.
+`startHand` returns `Result<Events, EngineError>`; `processAction` returns `Result<Events, ActionError>`. On success the result holds the events produced; on failure there is no state change.
 
-### Scope note (Phase 3)
+### Hand flow
 
-The engine does not move chips yet. Blinds and antes are not collected, there is no betting, and pots are not settled; these need the BettingEngine and PotManager ledger (Phases 4 and 5, D-16). Dealer and blind **positions** are determined and reported. Five-Card Draw is rejected at creation until Phase 9. Until the BettingEngine decides when a round ends, the caller advances a hand with `advancePhase()`; it becomes internal once betting drives progression.
+1. `startHand` posts antes, deals, posts blinds, and stops at the first player to act.
+2. After every action `processAction` continues the hand: next player, or, when the betting round is complete, the next street with a new round.
+3. When fewer than two players can still bet (everyone else is all-in), the remaining streets are dealt immediately with no betting.
+4. After the river round, or after an all-in runout, the engine evaluates every remaining hand (`ShowdownEvaluator`; Omaha uses exactly two hole cards), builds the pots (`PotManager`), pays them, marks players with no chips Eliminated, and reaches `Completed`.
+5. If all but one player fold, the hand ends at once: the last player takes the pots, no hands are revealed.
+
+The caller never advances phases; there is no public `advancePhase()`.
 
 ### Design Decisions
 
@@ -437,10 +443,13 @@ GameEngine coordinates other components.
 
 It must not:
 
-- Implement hand-ranking algorithms.
-- Implement every betting calculation.
+- Implement hand-ranking algorithms (EvaluationLayer).
+- Implement betting calculations (BettingEngine).
+- Implement pot arithmetic (PotManager).
 - Directly render the CLI.
 - Contain variant-specific dealing algorithms (dealing counts come from `VariantLayout` until Phase 6 moves them into the variant rules).
+
+Five-Card Draw is rejected at creation until Phase 9.
 
 ## 5.2 GameState
 
@@ -455,7 +464,7 @@ The full internal state must never be sent directly to a player-facing interface
 
 ### Events
 
-Each operation returns the events it produced (`GameEvent`). An event is either public or addressed to one player. `PrivateCardsDealt` carries hole cards and is addressed to their owner only. `ShowdownStarted` is public because showdown reveals remaining hands.
+Each operation returns the events it produced (`GameEvent`). An event is either public or addressed to one player. `PrivateCardsDealt` carries hole cards and is addressed to their owner only. Other events: `HandStarted`, `ForcedBetPosted` (ante, small blind, big blind, with the amount actually posted), `PhaseChanged`, `CommunityCardsRevealed`, `PlayerToAct`, `PlayerActed`, `ShowdownStarted` (public: showdown reveals remaining hands, with hand names), `HandEndedWithoutShowdown`, `UncalledBetReturned`, `PotAwarded`, `PlayerEliminated`, `HandCompleted`.
 
 ## 5.3 GameController (retired)
 
@@ -520,34 +529,27 @@ Actions are planned first (no mutation) and then applied, so validation failures
 
 The BettingEngine does not deal cards, choose phases, or award pots. It moves chips only between a player's stack and the ledger, and sets the Folded and AllIn statuses. Side pots and uncalled-bet returns are computed from `handContributions()` by the PotManager (Phase 5).
 
-**Integration status:** `GameEngine` does not use the BettingEngine yet; wiring it in (replacing the Phase 3 fold-only handling and `advancePhase()`) is done together with the PotManager in Phase 5, so that chips never leave stacks without a settlement.
+**Integration status:** `GameEngine` runs every hand through the BettingEngine and PotManager (Phase 5). The BettingEngine uses `TurnManager::nextToAct` to pick the next responder.
 
 ## 5.6 PotManager
 
-**Responsibility:** Calculate and distribute accumulated contributions.
+**Responsibility:** Turn the contribution ledger into pots, decide who wins each, and pay them.
 
-### Attributes
+PotManager is stateless. All of its calculation is in pure static functions; only `pay` changes stacks (it is a friend of `Player`, D-16).
 
-- Main pot.
-- Side pot collection.
-- Player contribution records.
+### Methods (all static)
 
-### Methods
-
-- collectContribution.
-- calculateMainPot.
-- calculateSidePots.
-- returnUncalledBet.
-- determinePotEligibility.
-- distributePot.
-- distributeSplitPot.
-- resetPots.
+- `calculate(contributions, folded)`: returns a `PotBreakdown`: the **uncalled return** (what the single highest contributor put in above the second highest), then **main and side pots** with one pot per distinct contribution level of a player who has not folded. Each pot has its own eligibility list. Chips from folded players stay in the pots they reach.
+- `settle(breakdown, hands, dealerSeat)`: for each pot, picks the best hand among its eligible seats (a pot with one eligible seat needs no hand), splits ties equally, and gives odd chips one at a time to the tied winners clockwise from the first seat left of the dealer (D-06), independently per pot. Verifies that payouts equal what was contributed.
+- `pay(players, payouts)`: credits the stacks.
 
 ### Design Decisions
 
-Each pot must maintain its own eligibility list.
+Each pot maintains its own eligibility list. A folded player is never eligible.
 
-The settlement process must use the hand evaluator and comparator to determine winners.
+Settlement uses the hand evaluator and comparator to determine winners. `ShowdownEvaluator` supplies the best hand per player: any five cards for Hold'em, exactly two hole plus three board cards for Omaha.
+
+An unmatched excess is an **uncalled bet returned to its owner**, never a pot with a single eligible player (GAME_RULES.md §8.6).
 
 ---
 

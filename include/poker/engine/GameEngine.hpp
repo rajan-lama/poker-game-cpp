@@ -6,12 +6,15 @@
 #include "poker/domain/GameConfig.hpp"
 #include "poker/domain/Hand.hpp"
 #include "poker/domain/Player.hpp"
+#include "poker/engine/ActionError.hpp"
+#include "poker/engine/BettingEngine.hpp"
 #include "poker/engine/DealerManager.hpp"
 #include "poker/engine/GameEvent.hpp"
 #include "poker/engine/GamePhase.hpp"
 #include "poker/engine/GameView.hpp"
 #include "poker/engine/PlayerAction.hpp"
 #include "poker/engine/VariantLayout.hpp"
+#include "poker/evaluation/HandEvaluationResult.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -31,10 +34,7 @@ namespace poker::engine
         InvalidDealerSeat,
         InvalidPhase,         ///< The operation is not allowed in the current phase.
         SessionOver,          ///< Fewer than two players can still play.
-        UnknownPlayer,
-        PlayerCannotAct,      ///< Folded, all-in, or not in this hand.
-        NotPlayersTurn,
-        UnsupportedAction,    ///< Only Fold exists until the BettingEngine (Phase 4).
+        UnknownPlayer,        ///< No such player at this table.
         InternalError         ///< An impossible state; indicates a bug.
     };
 
@@ -45,18 +45,17 @@ namespace poker::engine
         domain::PlayerType type = domain::PlayerType::Human;
     };
 
-    /// Runs a game session: registers players, runs hands through the phases of
-    /// the variant, deals cards, and decides whose turn it is.
+    /// Runs a game session: registers players, plays hands through the phases of the
+    /// variant, and settles them.
     ///
-    /// SCOPE (Phase 3). The engine does not move chips yet. Blinds and antes are
-    /// not collected, there is no betting, and pots are not settled; those need
-    /// the BettingEngine and PotManager ledger (Phases 4 and 5, DECISIONS.md D-16).
-    /// Fold is the only action supported. Until betting can decide when a round is
-    /// over, the caller moves a hand forward with advancePhase(); that method
-    /// becomes internal once the BettingEngine drives progression.
+    /// The engine owns the whole hand: it deals, collects antes and blinds, runs each
+    /// betting round through the BettingEngine, deals the next street when a round ends
+    /// (running the board out when nobody can bet any more), evaluates showdowns, splits
+    /// pots through the PotManager, and eliminates players who lose their last chip.
+    /// Nothing outside the engine can change chips, cards, statuses or phases (AGENTS.md §3.5).
     ///
-    /// Every operation either succeeds, returning the events it produced, or
-    /// fails without changing any game state.
+    /// Every operation either succeeds, returning the events it produced, or fails
+    /// without changing any game state. Five-Card Draw is rejected until Phase 9.
     class GameEngine
     {
     public:
@@ -73,16 +72,14 @@ namespace poker::engine
             domain::GameConfig config, std::vector<PlayerRegistration> registrations,
             std::unique_ptr<common::IRandomProvider> random);
 
-        /// Valid while Waiting or after a hand Completed. Places or moves the
-        /// button, shuffles, deals hole cards, and opens the first betting phase.
+        /// Valid while Waiting or after a hand Completed. Places or moves the button,
+        /// collects antes and blinds, shuffles, deals hole cards, and opens pre-flop betting.
+        /// If every remaining player is all-in from the forced bets, the hand plays out at once.
         [[nodiscard]] common::Result<Events, EngineError> startHand();
 
-        /// The player whose turn it is submits an action. Only Fold is supported.
-        [[nodiscard]] common::Result<Events, EngineError> processAction(const PlayerAction& action);
-
-        /// Moves the current hand to its next phase, dealing community cards when
-        /// the phase calls for them.
-        [[nodiscard]] common::Result<Events, EngineError> advancePhase();
+        /// The player whose turn it is submits an action. The hand then advances as far as
+        /// it can: to the next player, the next street, or, when the hand ends, settlement.
+        [[nodiscard]] common::Result<Events, ActionError> processAction(const PlayerAction& action);
 
         [[nodiscard]] GamePhase phase() const noexcept { return phase_; }
         [[nodiscard]] std::size_t handNumber() const noexcept { return handNumber_; }
@@ -99,23 +96,33 @@ namespace poker::engine
 
         [[nodiscard]] std::optional<std::size_t> seatOf(domain::PlayerId id) const;
         [[nodiscard]] SeatMask playingMask() const;
-        [[nodiscard]] SeatMask canActMask() const;
         [[nodiscard]] std::size_t contenderCount() const;
+        [[nodiscard]] std::size_t ableToActCount() const;
+        [[nodiscard]] domain::ChipAmount fixedBetSize(GamePhase phase) const;
         void transitionTo(GamePhase next, Events& events);
-        void openBetting(std::optional<std::size_t> firstActor, Events& events);
+
+        /// Moves the hand forward until a player must act or the hand is finished.
+        void continueHand(Events& events);
+        void dealNextStreet(Events& events);
+        void runShowdown(Events& events);
+        void endWithoutShowdown(Events& events);
+        void settleAndComplete(const std::vector<std::optional<evaluation::HandEvaluationResult>>& hands,
+                               Events& events);
 
         domain::GameConfig config_;
         VariantLayout layout_;
         std::vector<domain::Player> players_;
         std::unique_ptr<common::IRandomProvider> random_;
         DealerManager dealerManager_;
+        BettingEngine betting_;
         domain::Deck deck_;
         domain::Hand community_;
         GamePhase phase_ = GamePhase::Waiting;
         std::size_t handNumber_ = 0;
         std::optional<BlindPositions> positions_;
         std::vector<bool> inHand_;
-        std::optional<std::size_t> currentSeat_;
+        bool roundOpen_ = false;          ///< A betting round is in progress.
+        bool handSettled_ = false;        ///< The hand's pot has been paid out.
         bool endedWithoutShowdown_ = false;
     };
 }

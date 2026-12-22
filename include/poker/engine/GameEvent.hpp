@@ -2,10 +2,13 @@
 
 #include "poker/domain/Card.hpp"
 #include "poker/domain/PlayerId.hpp"
+#include "poker/domain/ChipAmount.hpp"
 #include "poker/engine/GamePhase.hpp"
+#include "poker/engine/PlayerAction.hpp"
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -47,15 +50,56 @@ namespace poker::engine
         domain::PlayerId player;
     };
 
-    struct PlayerFolded
+    /// A validated action. `committed` is what the action moved from the stack
+    /// (the amount of a call, or the extra chips of a raise), not the new bet level.
+    struct PlayerActed
     {
         domain::PlayerId player;
+        ActionKind action;
+        domain::ChipAmount committed;
+        bool allIn;
+    };
+
+    enum class ForcedBetKind
+    {
+        Ante,
+        SmallBlind,
+        BigBlind
+    };
+
+    /// `amount` is what was actually posted; a short stack posts less and is all-in.
+    struct ForcedBetPosted
+    {
+        domain::PlayerId player;
+        ForcedBetKind kind;
+        domain::ChipAmount amount;
     };
 
     struct RevealedHand
     {
         domain::PlayerId player;
         std::vector<domain::Card> cards;
+        std::string handName;   ///< For example "Full House".
+    };
+
+    /// A bet nobody matched goes back to the player who made it.
+    struct UncalledBetReturned
+    {
+        domain::PlayerId player;
+        domain::ChipAmount amount;
+    };
+
+    /// `potIndex` 0 is the main pot, later indices are side pots.
+    struct PotAwarded
+    {
+        std::size_t potIndex;
+        domain::PlayerId player;
+        domain::ChipAmount amount;
+    };
+
+    struct PlayerEliminated
+    {
+        domain::PlayerId player;
     };
 
     /// All remaining hands are revealed at showdown (DECISIONS.md D-09).
@@ -75,8 +119,9 @@ namespace poker::engine
         std::size_t handNumber;
     };
 
-    using EventData = std::variant<HandStarted, PrivateCardsDealt, PhaseChanged, CommunityCardsRevealed,
-                                   PlayerToAct, PlayerFolded, ShowdownStarted, HandEndedWithoutShowdown,
+    using EventData = std::variant<HandStarted, PrivateCardsDealt, ForcedBetPosted, PhaseChanged,
+                                   CommunityCardsRevealed, PlayerToAct, PlayerActed, ShowdownStarted,
+                                   HandEndedWithoutShowdown, UncalledBetReturned, PotAwarded, PlayerEliminated,
                                    HandCompleted>;
 
     struct GameEvent

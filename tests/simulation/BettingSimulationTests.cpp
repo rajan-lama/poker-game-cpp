@@ -5,6 +5,8 @@
 #include "poker/common/SeededRandomProvider.hpp"
 #include "poker/engine/BettingEngine.hpp"
 
+#include "RandomMove.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -18,33 +20,6 @@ using poker::domain::HandStatus;
 using poker::domain::Player;
 using poker::domain::PlayerId;
 using poker::domain::PlayerType;
-
-namespace
-{
-    ActionKind chooseMove(const LegalActions& legal, SeededRandomProvider& random)
-    {
-        std::vector<ActionKind> moves;
-        if (legal.canFold) { moves.push_back(Fold{}); }
-        if (legal.canCheck) { moves.push_back(Check{}); moves.push_back(Check{}); }
-        if (legal.canCall) { moves.push_back(Call{}); moves.push_back(Call{}); }
-        if (legal.canBet)
-        {
-            const auto lo = legal.minBet.value(), hi = legal.maxBet.value();
-            moves.push_back(Bet{ChipAmount(lo)});
-            moves.push_back(Bet{ChipAmount(hi)});
-            moves.push_back(Bet{ChipAmount(lo + static_cast<std::int64_t>(random.nextBelow(static_cast<std::size_t>(hi - lo + 1))))});
-        }
-        if (legal.canRaise)
-        {
-            const auto lo = legal.minRaiseTo.value(), hi = legal.maxRaiseTo.value();
-            moves.push_back(Raise{ChipAmount(lo)});
-            moves.push_back(Raise{ChipAmount(hi)});
-            moves.push_back(Raise{ChipAmount(lo + static_cast<std::int64_t>(random.nextBelow(static_cast<std::size_t>(hi - lo + 1))))});
-        }
-        if (legal.canAllIn) { moves.push_back(AllIn{}); }
-        return moves[random.nextBelow(moves.size())];
-    }
-}
 
 TEST(BettingSimulationTest, RandomLegalPlayKeepsEveryInvariant)
 {
@@ -84,7 +59,7 @@ TEST(BettingSimulationTest, RandomLegalPlayKeepsEveryInvariant)
                 const std::size_t seat = *engine.currentActor();
                 const LegalActions legal = engine.legalActions(players, seat);
                 ASSERT_TRUE(legal.canFold) << context << ": the actor must always be able to fold";
-                const ActionKind move = chooseMove(legal, random);
+                const ActionKind move = poker::testing::chooseRandomMove(legal, random);
 
                 const auto result = engine.apply(players, seat, move);
                 ASSERT_TRUE(result) << context << ": a legal move was rejected, error "

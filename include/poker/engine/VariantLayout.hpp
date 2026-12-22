@@ -3,6 +3,7 @@
 #include "poker/domain/GameConfig.hpp"
 
 #include <cstddef>
+#include <optional>
 
 namespace poker::engine
 {
@@ -14,6 +15,8 @@ namespace poker::engine
         std::size_t flopCards;
         std::size_t turnCards;
         std::size_t riverCards;
+        /// How many private cards a showdown hand must use; empty means any five cards.
+        std::optional<std::size_t> exactHoleCards;
 
         [[nodiscard]] std::size_t communityTotal() const noexcept { return flopCards + turnCards + riverCards; }
 
@@ -21,11 +24,11 @@ namespace poker::engine
         {
             switch (variant)
             {
-            case domain::GameVariant::TexasHoldem:  return {2, 3, 1, 1};
-            case domain::GameVariant::Omaha:        return {4, 3, 1, 1};
-            case domain::GameVariant::FiveCardDraw: return {5, 0, 0, 0};
+            case domain::GameVariant::TexasHoldem:  return {2, 3, 1, 1, std::nullopt};
+            case domain::GameVariant::Omaha:        return {4, 3, 1, 1, std::size_t{2}};
+            case domain::GameVariant::FiveCardDraw: return {5, 0, 0, 0, std::nullopt};
             }
-            return {0, 0, 0, 0};
+            return {0, 0, 0, 0, std::nullopt};
         }
     };
 }

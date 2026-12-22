@@ -34,6 +34,8 @@ This file replaces the open-decision registers in the archived
 
 | D-18  | Raise amount semantics    | `Raise` carries `raiseTo`, the total bet level for the round, never the increment. `Bet` carries the bet size.                                                                  | CLASS_DESIGN §4.1                     |
 | D-19  | Initial button seat       | The first button goes to `GameConfig::dealerStartingSeat` (default: first registered player), or the next playing seat. Later hands use the moving button (D-07).               | GAME_RULES §7.1                       |
+| D-20  | Uncalled bets and pots    | An unmatched excess is returned to its owner and is not a pot. Pots are built from the contribution levels of players who have not folded; folded chips stay in the pots they reach. Players with no chips after settlement are Eliminated. | GAME_RULES §8.4–8.6                   |
+| D-21  | Automatic progression     | The engine, not the caller, advances streets. When fewer than two players can still bet, the remaining streets are dealt at once with no betting round. `advancePhase()` is not part of the public API. | CLASS_DESIGN §5.1                     |
 
 ## 2. Deferred Decisions
 

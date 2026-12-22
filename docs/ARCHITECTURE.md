@@ -604,23 +604,25 @@ This is particularly important for future online multiplayer.
 
 The game engine should produce meaningful events.
 
-Examples:
+Implemented events (`include/poker/engine/GameEvent.hpp`):
 
 | Event | Description |
 |---|---|
-| GameCreated | New game created |
-| PlayerJoined | Player registered |
-| HandStarted | New hand started |
-| CardsDealt | Cards distributed |
-| PlayerActed | Player completed an action |
-| CommunityCardsRevealed | Community cards exposed |
-| BettingRoundCompleted | Betting round finished |
-| PlayerFolded | Player folded |
-| PlayerAllIn | Player committed all chips |
-| ShowdownStarted | Showdown initiated |
-| WinnerDetermined | Winner identified |
-| PotDistributed | Pot settled |
+| HandStarted | New hand started, with dealer and blind seats |
+| PrivateCardsDealt | A player's hole cards (addressed to that player only) |
+| ForcedBetPosted | An ante or blind was posted, with the amount actually posted |
+| PhaseChanged | The hand moved between phases |
+| CommunityCardsRevealed | New community cards exposed |
+| PlayerToAct | It is a player's turn |
+| PlayerActed | A validated action (fold, check, call, bet, raise, all-in) with the chips committed |
+| ShowdownStarted | Remaining hands revealed, with hand names |
+| HandEndedWithoutShowdown | Everyone else folded |
+| UncalledBetReturned | An unmatched bet went back to its owner |
+| PotAwarded | A pot (main or side) was awarded to a player |
+| PlayerEliminated | A player ran out of chips |
 | HandCompleted | Hand finished |
+
+Not yet implemented (planned with the application layer): `GameCreated`, `PlayerJoined`, `BettingRoundCompleted`.
 
 Events should be useful for:
 - CLI output.

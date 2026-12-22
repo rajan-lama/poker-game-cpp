@@ -605,15 +605,17 @@ The pots are:
 | ---------- | ----------- | -----: | ---------------- |
 | Main       | 100 × 3     |    300 | A, B, C          |
 | Side Pot 1 | 100 × 2     |    200 | B, C             |
-| Side Pot 2 | 100 × 1     |    100 | C                |
+| Uncalled   | 300 − 200   |    100 | returned to C    |
+
+C's last 100 chips were matched by nobody, so they are returned to C and do not form a pot (§8.6). C's result is the same as if C had won that amount.
 
 Each pot is evaluated independently.
 
 If Player A has the strongest hand, Player A can win only the main pot.
 
-Player B can win the main pot and first side pot.
+Player B can win the main pot and the side pot.
 
-Player C can win all three pots.
+Player C can win both pots, and always gets the 100 back.
 
 ## 8.5 Folded Contributions
 
