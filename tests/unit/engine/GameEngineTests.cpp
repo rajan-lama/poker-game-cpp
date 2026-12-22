@@ -203,13 +203,12 @@ TEST(GameEngineCreateTest, RejectsAnInvalidConfig)
     EXPECT_EQ(result.error(), EngineError::InvalidConfig);
 }
 
-TEST(GameEngineCreateTest, FiveCardDrawIsNotSupportedYet)
+TEST(GameEngineCreateTest, FiveCardDrawIsSupported)
 {
     const auto result = GameEngine::create(GameConfig::defaultsFor(GameVariant::FiveCardDraw), registrations(3),
                                            std::make_unique<SeededRandomProvider>(1));
 
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), EngineError::UnsupportedVariant);
+    EXPECT_TRUE(result);
 }
 
 TEST(GameEngineCreateTest, EnforcesPlayerCountLimits)

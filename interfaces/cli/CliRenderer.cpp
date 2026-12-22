@@ -46,7 +46,9 @@ namespace poker::cli
     {
         std::ostringstream out;
         out << "=== Hand " << view.handNumber << " - " << phaseName(view.phase) << " ===\n";
-        out << "Board: " << cardList(view.communityCards) << "\n";
+        const bool drawGame = view.phase == GamePhase::FirstBettingRound || view.phase == GamePhase::Draw ||
+                              view.phase == GamePhase::SecondBettingRound;
+        if (!drawGame) { out << "Board: " << cardList(view.communityCards) << "\n"; }   // Draw has no board
         out << "Pot: " << amount(view.pot);
         if (!view.currentBet.isZero()) { out << "   Bet to match: " << amount(view.currentBet); }
         out << "\n\n";
@@ -75,6 +77,18 @@ namespace poker::cli
     std::string CliRenderer::privateSection(const PlayerGameView& view) const
     {
         std::ostringstream out;
+        if (view.maxDiscards)
+        {
+            // Draw: number the cards so they can be named in the 'draw' command.
+            out << "Your cards:";
+            for (std::size_t i = 0; i < view.holeCards.size(); ++i)
+            {
+                out << "  " << (i + 1) << ":" << view.holeCards[i].toString();
+            }
+            out << "\nYou can: draw N N ... (exchange up to " << *view.maxDiscards
+                << " cards by position, e.g. 'draw 1 3'); stand (keep all five)\n";
+            return out.str();
+        }
         out << "Your cards: " << cardList(view.holeCards) << "\n";
         if (!view.legalActions) { return out.str(); }
 
@@ -113,8 +127,15 @@ namespace poker::cli
                                                                           : "posts the big blind";
                 lines.push_back(nameOf(e->player) + " " + what + " (" + amount(e->amount) + ").");
             }
+            if (const auto* e = std::get_if<PlayerDrew>(&data))
+            {
+                lines.push_back(e->count == 0 ? nameOf(e->player) + " stands pat."
+                                              : nameOf(e->player) + " draws " + std::to_string(e->count) +
+                                                    (e->count == 1 ? " card." : " cards."));
+            }
             if (const auto* e = std::get_if<PhaseChanged>(&data))
             {
+                if (e->to == GamePhase::Draw) { lines.push_back("--- The draw ---"); }
                 if (e->to == GamePhase::Flop) { street = "Flop"; }
                 else if (e->to == GamePhase::Turn) { street = "Turn"; }
                 else if (e->to == GamePhase::River) { street = "River"; }
@@ -199,6 +220,20 @@ namespace poker::cli
         return "That action is not allowed.";
     }
 
+    std::string CliRenderer::describe(DrawError error)
+    {
+        switch (error)
+        {
+        case DrawError::NoDrawInProgress: return "There is no draw in progress.";
+        case DrawError::UnknownPlayer:    return "That player is not at this table.";
+        case DrawError::NotPlayersTurn:   return "It is not your turn to draw.";
+        case DrawError::TooManyDiscards:  return "That is more cards than you may exchange.";
+        case DrawError::CardNotInHand:    return "That card is not in your hand.";
+        case DrawError::DuplicateDiscard: return "You named the same card twice.";
+        }
+        return "That exchange is not allowed.";
+    }
+
     std::string CliRenderer::commandHelp()
     {
         return "Commands:\n"
@@ -208,6 +243,8 @@ namespace poker::cli
                "  bet N (b N)     open the betting with N chips\n"
                "  raise N (r N)   raise TO a total of N chips\n"
                "  allin (a)       put in all your chips\n"
+               "  draw N N (d)    Five-Card Draw: exchange the cards at those positions, e.g. 'draw 1 3'\n"
+               "  stand (s)       Five-Card Draw: keep all five cards\n"
                "  help (?)        show this list\n"
                "  quit (q)        end the game\n";
     }

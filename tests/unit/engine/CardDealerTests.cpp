@@ -2,7 +2,6 @@
 #include "poker/common/SeededRandomProvider.hpp"
 #include "poker/engine/CardDealer.hpp"
 #include "poker/engine/PlayerAction.hpp"
-#include "poker/engine/VariantLayout.hpp"
 
 #include <gtest/gtest.h>
 
@@ -178,21 +177,6 @@ TEST(CardDealerTest, CommunityDealFailsWhenTheBurnPlusCardsExceedTheDeck)
     EXPECT_EQ(result.error(), DealError::DeckExhausted);
     EXPECT_EQ(deck.remainingCards(), 2U);
     EXPECT_TRUE(board.empty());
-}
-
-TEST(VariantLayoutTest, DescribesWhatEachVariantDeals)
-{
-    using poker::domain::GameVariant;
-    const auto holdem = VariantLayout::forVariant(GameVariant::TexasHoldem);
-    const auto omaha = VariantLayout::forVariant(GameVariant::Omaha);
-    const auto draw = VariantLayout::forVariant(GameVariant::FiveCardDraw);
-
-    EXPECT_EQ(holdem.privateCards, 2U);
-    EXPECT_EQ(holdem.communityTotal(), 5U);
-    EXPECT_EQ(omaha.privateCards, 4U);
-    EXPECT_EQ(omaha.communityTotal(), 5U);
-    EXPECT_EQ(draw.privateCards, 5U);
-    EXPECT_EQ(draw.communityTotal(), 0U);
 }
 
 TEST(PlayerActionTest, ActionsAreValuesCarryingTheirPlayerAndKind)

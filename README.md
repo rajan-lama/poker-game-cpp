@@ -277,7 +277,7 @@ Development will proceed incrementally.
 | 6     | Texas Hold'em                | Complete (rules extraction moved to Phase 9) |
 | 7     | CLI interface                | Complete |
 | 8     | Omaha                        | Planned |
-| 9     | Five-Card Draw               | Planned |
+| 9     | Five-Card Draw               | Complete |
 | 10    | GUI interface                | Planned |
 | 11    | Advanced features and AI     | Future  |
 | 12    | Network multiplayer          | Future  |
@@ -342,6 +342,10 @@ Before each turn the screen is cleared and the game asks you to pass the device 
 ### Correctness before features
 
 Poker rules must be implemented and tested accurately before adding additional variants.
+
+### Image assets
+
+`assets-bk/` holds the artwork for the future GUI (`game/cards-svg/` has the 52 card faces, `game/card_back.png`, `game/table.svg`, dealer and blind markers). The text CLI does not use it. It was supplied by the project owner from their `texas-2026` project, which is marked `UNLICENSED`, so the folder is git-ignored until the redistribution rights are confirmed. No image in this project was generated.
 
 ### One engine, multiple variants
 

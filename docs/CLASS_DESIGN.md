@@ -412,7 +412,7 @@ The action flow should be:
 | phase           | GamePhase                             |
 | positions       | Dealer and blind seats of the hand    |
 
-The variant rules (`IGameRules`) arrive in Phase 6; until then dealing counts and the showdown card-use rule come from `VariantLayout`.
+The variant rules (`rules::IGameRules`, §7) supply the dealing counts and the showdown card-use rule.
 
 ### Public Methods
 
@@ -447,9 +447,9 @@ It must not:
 - Implement betting calculations (BettingEngine).
 - Implement pot arithmetic (PotManager).
 - Directly render the CLI.
-- Contain variant-specific dealing algorithms (dealing counts come from `VariantLayout` until Phase 6 moves them into the variant rules).
+- Contain variant-specific dealing algorithms (dealing counts come from the variant rules).
 
-Five-Card Draw is rejected at creation until Phase 9.
+Five-Card Draw is played through the same lifecycle: after the first betting round the engine enters the `Draw` phase and each remaining player, left of the dealer, calls `processDraw(player, discards)` (up to `maxDrawCards`, validated; a rejected exchange changes nothing). Discards go to a muck; replacements come off the stock, and if the stock runs short the muck is reshuffled into it with `Deck::returnToStock` (D-08). Replacement cards travel in a private `DrawCardsReceived` event; the public `PlayerDrew` event carries only the count.
 
 ## 5.2 GameState
 
@@ -616,7 +616,7 @@ Five-Card Draw:
 
 ## 7.1 IGameRules
 
-**Status:** Not yet implemented (DECISIONS.md D-22). `engine::VariantLayout` carries the Hold'em/Omaha differences until Phase 9 introduces this contract.
+**Status:** Implemented (DECISIONS.md D-22) in `include/poker/rules/`: `CommunityCardRules` (Hold'em, Omaha) and `FiveCardDrawRules`, created by `makeRules(variant)`.
 
 **Responsibility:** Define the common poker variant contract.
 
@@ -703,7 +703,7 @@ Each operation checks that it can complete before dealing, so a failed call leav
 
 CardDealer must not decide which player wins.
 
-It works on `Hand&` references supplied by the engine and so needs no access to Player internals. How many cards each variant deals comes from `VariantLayout` until the variant rules exist.
+It works on `Hand&` references supplied by the engine and so needs no access to Player internals. How many cards each variant deals comes from the variant rules.
 
 ---
 

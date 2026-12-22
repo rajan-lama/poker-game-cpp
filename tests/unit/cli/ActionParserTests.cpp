@@ -76,3 +76,26 @@ TEST(ActionParserTest, CommandsThatTakeNoAmountRejectOne)
     EXPECT_TRUE(std::holds_alternative<ParseError>(parseCommand("call 10")));
     EXPECT_TRUE(std::holds_alternative<ParseError>(parseCommand("quit now")));
 }
+
+TEST(ActionParserTest, DrawCarriesCardPositionsAndStandKeepsTheHand)
+{
+    const auto draw = parseCommand("Draw 1 3  5");
+    ASSERT_TRUE(std::holds_alternative<ParsedDraw>(draw));
+    EXPECT_EQ(std::get<ParsedDraw>(draw).positions, (std::vector<std::size_t>{1, 3, 5}));
+    EXPECT_EQ(std::get<ParsedDraw>(parseCommand("d 2")).positions, (std::vector<std::size_t>{2}));
+
+    for (const char* text : {"stand", "STAND", "s", "pat"})
+    {
+        const auto stand = parseCommand(text);
+        ASSERT_TRUE(std::holds_alternative<ParsedDraw>(stand)) << text;
+        EXPECT_TRUE(std::get<ParsedDraw>(stand).positions.empty()) << text;
+    }
+}
+
+TEST(ActionParserTest, BadDrawInputIsAnError)
+{
+    for (const char* text : {"draw", "d", "draw 0", "draw x", "draw 1 -2", "draw 1.5", "draw 1 two", "stand 1", "s 3"})
+    {
+        EXPECT_TRUE(std::holds_alternative<ParseError>(parseCommand(text))) << text;
+    }
+}

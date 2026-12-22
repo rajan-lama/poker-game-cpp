@@ -366,6 +366,10 @@ When more than five cards are available:
 
 `tests/unit/engine/GameScenarioTests.cpp` plays complete hands with every card fixed. `tests/fixtures/StackedRandomProvider.hpp` is a random provider that makes `Deck::shuffle` produce a requested deck: it replays the Fisher-Yates shuffle backwards and checks the bounds it is asked for, so a change to the shuffle fails loudly. `handDeck(holesBySeat, board, dealerSeat)` builds the top of a deck in dealing order with filler burn cards. Each scenario states in a comment how its expected payout is computed by hand. This is the one place deterministic outcomes are asserted; the engine and simulation tests use seeded random shuffles.
 
+## 5.5e Five-Card Draw Tests
+
+`DrawScenarioTests.cpp` uses `drawDeck(...)` from the stacked-deck fixture to fix every dealt and replacement card, covering: a full hand with a draw and two rounds, standing pat, draw order, every rejected exchange (state unchanged), configurable limit (0 and 5), private replacement events, early fold-out, folded players skipped, an all-in player drawing with the second round skipped, 9-player stock exhaustion with muck reshuffle (25 seeds), and the small/big bet sizes. `DrawSimulationTests.cpp` plays 300 seeded sessions (2-9 players, random limits and random discards) checking chip conservation, unique cards, five cards per hand and phase order.
+
 ## 5.6 Exhaustive Count Verification
 
 The evaluator classifies all 2,598,960 five-card hands, and the totals must equal the exact combinatorial counts: 1,302,540 high card, 1,098,240 one pair, 123,552 two pair, 54,912 three of a kind, 10,200 straight, 5,108 flush, 3,744 full house, 624 four of a kind, and 40 straight flushes (of which 4 are royal flushes). These numbers come from combinatorics, not from the implementation, so the test is an independent oracle (`HandEvaluatorExhaustiveTests.cpp`).

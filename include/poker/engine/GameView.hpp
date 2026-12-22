@@ -49,6 +49,8 @@ namespace poker::engine
         PublicGameView publicView;
         domain::PlayerId viewer;
         std::vector<domain::Card> holeCards;
-        std::optional<LegalActions> legalActions;   ///< Set only when it is the viewer's turn.
+        std::optional<LegalActions> legalActions;   ///< Set only when it is the viewer's turn to bet.
+    /// Set only when it is the viewer's turn to draw: the most cards they may exchange.
+    std::optional<std::size_t> maxDiscards = std::nullopt;
     };
 }

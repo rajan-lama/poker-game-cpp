@@ -4,6 +4,7 @@
 #include "poker/engine/PhaseTransitions.hpp"
 #include "poker/engine/PotManager.hpp"
 #include "poker/evaluation/ShowdownEvaluator.hpp"
+#include "poker/rules/IGameRules.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -36,7 +37,7 @@ namespace poker::engine
     GameEngine::GameEngine(domain::GameConfig config, std::vector<Player> players,
                            std::unique_ptr<common::IRandomProvider> random)
         : config_(std::move(config)),
-          layout_(VariantLayout::forVariant(config_.variant)),
+          rules_(rules::makeRules(config_.variant)),
           players_(std::move(players)),
           random_(std::move(random)),
           dealerManager_(players_.size()),
@@ -55,7 +56,7 @@ namespace poker::engine
         {
             return R::failure(EngineError::InvalidConfig);
         }
-        if (config.variant == domain::GameVariant::FiveCardDraw)
+        if (rules::makeRules(config.variant) == nullptr)
         {
             return R::failure(EngineError::UnsupportedVariant);
         }
@@ -148,8 +149,7 @@ namespace poker::engine
 
     ChipAmount GameEngine::fixedBetSize(GamePhase phase) const
     {
-        const bool late = phase == GamePhase::Turn || phase == GamePhase::River;
-        return late ? config_.fixedLimit.bigBet : config_.fixedLimit.smallBet;
+        return rules_->fixedBetSize(phase, config_.fixedLimit);
     }
 
     void GameEngine::transitionTo(GamePhase next, Events& events)
@@ -169,6 +169,14 @@ namespace poker::engine
 
     std::optional<PlayerId> GameEngine::currentPlayer() const
     {
+        if (phase_ == GamePhase::Draw)
+        {
+            if (drawQueue_.empty())
+            {
+                return std::nullopt;
+            }
+            return players_[drawQueue_.front()].getId();
+        }
         if (!roundOpen_ || !PhaseTransitions::isBettingPhase(phase_))
         {
             return std::nullopt;
@@ -213,6 +221,8 @@ namespace poker::engine
         handSettled_ = false;
         roundOpen_ = false;
         community_.clear();
+        drawQueue_.clear();
+        muck_.clear();
         for (Player& player : players_)
         {
             player.resetForNewHand();
@@ -245,7 +255,7 @@ namespace poker::engine
             seat = *nextSeatAfter(playing, seat);
             hands.push_back(&players_[seat].mutableHand());
         }
-        if (!CardDealer::dealPrivateCards(deck_, hands, layout_.privateCards))
+        if (!CardDealer::dealPrivateCards(deck_, hands, rules_->privateCardCount()))
         {
             throw std::logic_error("GameEngine: dealing failed for a validated configuration");
         }
@@ -258,16 +268,23 @@ namespace poker::engine
             }
         }
 
-        transitionTo(GamePhase::PreFlop, events);
-        betting_.beginPreFlopRound(players_, *positions_, config_.smallBlind, config_.bigBlind,
-                                   fixedBetSize(GamePhase::PreFlop));
-        roundOpen_ = true;
-        events.push_back(GameEvent::publicEvent(ForcedBetPosted{players_[positions_->smallBlind].getId(),
-                                                                ForcedBetKind::SmallBlind,
-                                                                betting_.roundContribution(positions_->smallBlind)}));
-        events.push_back(GameEvent::publicEvent(ForcedBetPosted{players_[positions_->bigBlind].getId(),
-                                                                ForcedBetKind::BigBlind,
-                                                                betting_.roundContribution(positions_->bigBlind)}));
+        transitionTo(rules_->firstBettingPhase(), events);
+        if (rules_->usesBlinds())
+        {
+            betting_.beginPreFlopRound(players_, *positions_, config_.smallBlind, config_.bigBlind,
+                                       fixedBetSize(phase_));
+            roundOpen_ = true;
+            events.push_back(GameEvent::publicEvent(
+                ForcedBetPosted{players_[positions_->smallBlind].getId(), ForcedBetKind::SmallBlind,
+                                betting_.roundContribution(positions_->smallBlind)}));
+            events.push_back(GameEvent::publicEvent(
+                ForcedBetPosted{players_[positions_->bigBlind].getId(), ForcedBetKind::BigBlind,
+                                betting_.roundContribution(positions_->bigBlind)}));
+        }
+        else if (ableToActCount() >= 2)
+        {
+            beginBettingRound(events);   // antes only: first to act is left of the dealer
+        }
         continueHand(events);
         return R::success(std::move(events));
     }
@@ -302,6 +319,12 @@ namespace poker::engine
 
     // ------------------------------------------------------------------ hand progression
 
+    void GameEngine::beginBettingRound(Events&)
+    {
+        betting_.beginPostFlopRound(players_, positions_->dealer, fixedBetSize(phase_));
+        roundOpen_ = true;
+    }
+
     void GameEngine::continueHand(Events& events)
     {
         for (;;)
@@ -320,32 +343,54 @@ namespace poker::engine
                 }
                 roundOpen_ = false;   // every player who had to respond has
             }
-            if (phase_ == GamePhase::River)
+            if (phase_ == GamePhase::Draw)
             {
+                if (!drawQueue_.empty())
+                {
+                    events.push_back(GameEvent::publicEvent(PlayerToAct{players_[drawQueue_.front()].getId()}));
+                    return;
+                }
+                const auto next = PhaseTransitions::nextPhase(config_.variant, phase_);
+                if (!next)
+                {
+                    throw std::logic_error("GameEngine: no phase follows the draw");
+                }
+                transitionTo(*next, events);
+                if (ableToActCount() >= 2)
+                {
+                    beginBettingRound(events);
+                }
+                continue;
+            }
+
+            const auto plan = rules_->planAfter(phase_);
+            if (!plan)
+            {
+                throw std::logic_error("GameEngine: a betting phase without a follow-up");
+            }
+            switch (plan->step)
+            {
+            case rules::StreetStep::Showdown:
                 runShowdown(events);
                 return;
-            }
-            dealNextStreet(events);
-            // With fewer than two players able to bet there is nobody to bet against:
-            // the board simply runs out.
-            if (ableToActCount() >= 2)
-            {
-                betting_.beginPostFlopRound(players_, positions_->dealer, fixedBetSize(phase_));
-                roundOpen_ = true;
+            case rules::StreetStep::Draw:
+                beginDraw(events);
+                continue;
+            case rules::StreetStep::DealCommunityCards:
+                dealNextStreet(plan->communityCards, events);
+                // With fewer than two players able to bet there is nobody to bet against:
+                // the board simply runs out.
+                if (ableToActCount() >= 2)
+                {
+                    beginBettingRound(events);
+                }
+                continue;
             }
         }
     }
 
-    void GameEngine::dealNextStreet(Events& events)
+    void GameEngine::dealNextStreet(std::size_t count, Events& events)
     {
-        std::size_t count = 0;
-        switch (phase_)
-        {
-        case GamePhase::PreFlop: count = layout_.flopCards; break;
-        case GamePhase::Flop:    count = layout_.turnCards; break;
-        case GamePhase::Turn:    count = layout_.riverCards; break;
-        default: throw std::logic_error("GameEngine: no street follows this phase");
-        }
         const auto next = PhaseTransitions::nextPhase(config_.variant, phase_);
         const std::size_t before = community_.size();
         if (!next || !CardDealer::dealCommunityCards(deck_, community_, count))
@@ -356,6 +401,103 @@ namespace poker::engine
         const auto& board = community_.getCards();
         events.push_back(GameEvent::publicEvent(CommunityCardsRevealed{
             std::vector<Card>(board.begin() + static_cast<std::ptrdiff_t>(before), board.end())}));
+    }
+
+    // ------------------------------------------------------------------ the draw
+
+    void GameEngine::beginDraw(Events& events)
+    {
+        transitionTo(GamePhase::Draw, events);
+        // Everyone still in the hand draws, including all-in players, starting left of the dealer.
+        const std::size_t n = players_.size();
+        drawQueue_.clear();
+        for (std::size_t offset = 1; offset <= n; ++offset)
+        {
+            const std::size_t seat = (positions_->dealer + offset) % n;
+            if (inHand_[seat] && !players_[seat].isFolded())
+            {
+                drawQueue_.push_back(seat);
+            }
+        }
+    }
+
+    common::Result<GameEngine::Events, DrawError> GameEngine::processDraw(PlayerId player,
+                                                                         const std::vector<Card>& discards)
+    {
+        using R = common::Result<Events, DrawError>;
+        if (phase_ != GamePhase::Draw || drawQueue_.empty())
+        {
+            return R::failure(DrawError::NoDrawInProgress);
+        }
+        const auto seat = seatOf(player);
+        if (!seat)
+        {
+            return R::failure(DrawError::UnknownPlayer);
+        }
+        if (*seat != drawQueue_.front())
+        {
+            return R::failure(DrawError::NotPlayersTurn);
+        }
+        if (discards.size() > config_.maxDrawCards)
+        {
+            return R::failure(DrawError::TooManyDiscards);
+        }
+        const Player& drawer = players_[*seat];
+        for (std::size_t i = 0; i < discards.size(); ++i)
+        {
+            if (!drawer.getHand().contains(discards[i]))
+            {
+                return R::failure(DrawError::CardNotInHand);
+            }
+            for (std::size_t j = i + 1; j < discards.size(); ++j)
+            {
+                if (discards[i] == discards[j])
+                {
+                    return R::failure(DrawError::DuplicateDiscard);
+                }
+            }
+        }
+
+        // Valid. The stock and the muck always hold at least 52 - 5 * players >= 7 cards before this
+        // player discards, and at most five are replaced, so the replacements cannot run out.
+        Events events;
+        domain::Hand& hand = players_[*seat].mutableHand();
+        std::vector<Card> received;
+        if (deck_.remainingCards() < discards.size())
+        {
+            // D-08: shuffle the muck back in, behind the cards still in the stock.
+            if (!deck_.returnToStock(muck_, *random_))
+            {
+                throw std::logic_error("GameEngine: the muck could not be returned to the stock");
+            }
+            muck_.clear();
+        }
+        for (const Card& card : discards)
+        {
+            if (!hand.removeCard(card))
+            {
+                throw std::logic_error("GameEngine: a validated discard could not be removed");
+            }
+        }
+        for (std::size_t i = 0; i < discards.size(); ++i)
+        {
+            const auto replacement = deck_.drawCard();
+            if (!replacement || !hand.addCard(replacement.value()))
+            {
+                throw std::logic_error("GameEngine: a replacement card could not be dealt");
+            }
+            received.push_back(replacement.value());
+        }
+        muck_.insert(muck_.end(), discards.begin(), discards.end());   // after drawing: you never redraw your own discards
+
+        drawQueue_.erase(drawQueue_.begin());
+        events.push_back(GameEvent::publicEvent(PlayerDrew{player, discards.size()}));
+        if (!received.empty())
+        {
+            events.push_back(GameEvent::privateEvent(player, DrawCardsReceived{player, std::move(received)}));
+        }
+        continueHand(events);
+        return R::success(std::move(events));
     }
 
     void GameEngine::runShowdown(Events& events)
@@ -371,7 +513,7 @@ namespace poker::engine
                 continue;
             }
             const auto result = evaluation::ShowdownEvaluator::evaluate(players_[seat].getHand().getCards(),
-                                                                        community_.getCards(), layout_.exactHoleCards);
+                                                                        community_.getCards(), rules_->showdownHoleCards());
             if (!result)
             {
                 throw std::logic_error("GameEngine: a showdown hand could not be evaluated");
@@ -470,8 +612,8 @@ namespace poker::engine
                                   player.getHand().size(),
                                   std::nullopt,
                                   positions_ && positions_->dealer == seat,
-                                  positions_ && positions_->smallBlind == seat,
-                                  positions_ && positions_->bigBlind == seat,
+                                  positions_ && rules_->usesBlinds() && positions_->smallBlind == seat,
+                                  positions_ && rules_->usesBlinds() && positions_->bigBlind == seat,
                                   {},
                                   {}};
             if (!handSettled_)
@@ -499,7 +641,14 @@ namespace poker::engine
         PlayerGameView view{publicView(), viewer, copyCards(players_[*seat].getHand()), std::nullopt};
         if (currentPlayer() == viewer)
         {
-            view.legalActions = betting_.legalActions(players_, *seat);
+            if (phase_ == GamePhase::Draw)
+            {
+                view.maxDiscards = config_.maxDrawCards;
+            }
+            else
+            {
+                view.legalActions = betting_.legalActions(players_, *seat);
+            }
         }
         return R::success(std::move(view));
     }

@@ -36,7 +36,8 @@ This file replaces the open-decision registers in the archived
 | D-19  | Initial button seat       | The first button goes to `GameConfig::dealerStartingSeat` (default: first registered player), or the next playing seat. Later hands use the moving button (D-07).               | GAME_RULES §7.1                       |
 | D-20  | Uncalled bets and pots    | An unmatched excess is returned to its owner and is not a pot. Pots are built from the contribution levels of players who have not folded; folded chips stay in the pots they reach. Players with no chips after settlement are Eliminated. | GAME_RULES §8.4–8.6                   |
 | D-21  | Automatic progression     | The engine, not the caller, advances streets. When fewer than two players can still bet, the remaining streets are dealt at once with no betting round. `advancePhase()` is not part of the public API. | CLASS_DESIGN §5.1                     |
-| D-22  | Variant rules extraction  | `IGameRules` and per-variant rule classes are introduced in Phase 9, when Five-Card Draw gives a second real shape. Until then `VariantLayout` holds the data that differs between Hold'em and Omaha (private cards, street sizes, showdown card-use rule). | CLASS_DESIGN §7                       |
+| D-22  | Variant rules extraction  | Done in Phase 9: `rules::IGameRules` with `CommunityCardRules` (Hold'em and Omaha, parameterised, not two subclasses) and `FiveCardDrawRules`. It answers only the variant questions (cards dealt, blinds or antes, what follows each betting round, fixed bet size, showdown card use); `VariantLayout` was removed. | CLASS_DESIGN §7                       |
+| D-23  | Five-Card Draw defaults   | Adopted as configurable defaults (the former F-06 proposals): ante 5 and no blinds; Fixed-Limit with the small bet (10) before the draw and the big bet (20) after; the first active player left of the dealer acts first in both rounds and draws first. All-in players still draw. If fewer than two players can bet, the second round is skipped. The exchange is its own engine operation, `GameEngine::processDraw`, not a betting action. | GAME_RULES §5          |
 
 ## 2. Deferred Decisions
 
@@ -47,4 +48,3 @@ This file replaces the open-decision registers in the archived
 | F-03 | Secure online randomness    | Network multiplayer |
 | F-04 | Draw: maximum player count  | Five-Card Draw (reshuffle rule D-08 makes 9 players possible; revisit if playtesting disagrees) |
 | F-05 | Optional mucking at showdown | Post-MVP           |
-| F-06 | Five-Card Draw defaults: ante amount, first actor (proposed: first active player left of the dealer in both rounds), bet sizes (proposed: small bet before the draw, big bet after) | Five-Card Draw |

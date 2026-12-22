@@ -50,14 +50,44 @@ namespace poker::domain
         return common::Result<Deck, DeckError>::success(std::move(deck));
     }
 
+    void Deck::shuffleFrom(std::size_t first, common::IRandomProvider& random)
+    {
+        for (std::size_t last = cards_.size() - 1; last > first; --last)
+        {
+            const std::size_t pick = first + random.nextBelow(last - first + 1);
+            std::swap(cards_[last], cards_[pick]);
+        }
+    }
+
     void Deck::shuffle(common::IRandomProvider& random)
     {
         // Fisher-Yates over the undealt range [nextCardIndex_, size).
-        for (std::size_t last = cards_.size() - 1; last > nextCardIndex_; --last)
+        shuffleFrom(nextCardIndex_, random);
+    }
+
+    common::Result<void, DeckError> Deck::returnToStock(std::span<const Card> cards, common::IRandomProvider& random)
+    {
+        using R = common::Result<void, DeckError>;
+        const auto dealtEnd = cards_.begin() + static_cast<std::ptrdiff_t>(nextCardIndex_);
+        for (std::size_t i = 0; i < cards.size(); ++i)
         {
-            const std::size_t pick = nextCardIndex_ + random.nextBelow(last - nextCardIndex_ + 1);
-            std::swap(cards_[last], cards_[pick]);
+            for (std::size_t j = i + 1; j < cards.size(); ++j)
+            {
+                if (cards[i] == cards[j]) { return R::failure(DeckError::DuplicateCard); }
+            }
+            if (std::find(cards_.begin(), dealtEnd, cards[i]) == dealtEnd) { return R::failure(DeckError::NotDealt); }
         }
+
+        for (const Card& card : cards)
+        {
+            const auto end = cards_.begin() + static_cast<std::ptrdiff_t>(nextCardIndex_);
+            cards_.erase(std::find(cards_.begin(), end, card));
+            --nextCardIndex_;
+        }
+        const std::size_t firstReturned = cards_.size();
+        cards_.insert(cards_.end(), cards.begin(), cards.end());
+        shuffleFrom(firstReturned, random);
+        return R::success();
     }
 
     common::Result<Card, DeckError> Deck::drawCard()

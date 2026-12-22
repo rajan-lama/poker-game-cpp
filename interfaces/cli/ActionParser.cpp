@@ -66,6 +66,26 @@ namespace poker::cli
         if (word == "help" || word == "?" || word == "h") { return noArgument(HelpRequest{}); }
         if (word == "quit" || word == "q") { return noArgument(QuitRequest{}); }
 
+        if (word == "stand" || word == "s" || word == "pat") { return noArgument(ParsedDraw{}); }
+        if (word == "draw" || word == "d")
+        {
+            if (tokens.size() == 1) { return ParseError{"'draw' needs the card positions to exchange, e.g. 'draw 1 3'. Use 'stand' to keep your hand."}; }
+            ParsedDraw draw;
+            for (std::size_t i = 1; i < tokens.size(); ++i)
+            {
+                const std::string& text = tokens[i];
+                std::size_t value = 0;
+                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+                const bool digitsOnly = std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c); });
+                if (!digitsOnly || error != std::errc{} || end != text.data() + text.size() || value == 0)
+                {
+                    return ParseError{"'" + text + "' is not a card position; use the numbers shown next to your cards, e.g. 'draw 1 3'."};
+                }
+                draw.positions.push_back(value);
+            }
+            return draw;
+        }
+
         if (word == "bet" || word == "b" || word == "raise" || word == "r")
         {
             const bool isRaise = word[0] == 'r';

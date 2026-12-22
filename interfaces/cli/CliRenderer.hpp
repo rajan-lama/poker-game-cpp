@@ -1,6 +1,7 @@
 #pragma once
 
 #include "poker/engine/ActionError.hpp"
+#include "poker/engine/DrawError.hpp"
 #include "poker/engine/GameEngine.hpp"
 #include "poker/engine/GameEvent.hpp"
 #include "poker/engine/GameView.hpp"
@@ -35,6 +36,7 @@ namespace poker::cli
         [[nodiscard]] std::string standings(const engine::PublicGameView& view) const;
 
         [[nodiscard]] static std::string describe(engine::ActionError error);
+        [[nodiscard]] static std::string describe(engine::DrawError error);
         [[nodiscard]] static std::string commandHelp();
 
     private:

@@ -33,6 +33,7 @@ namespace poker::domain
             break;
         case GameVariant::FiveCardDraw:
             config.bettingStructure = BettingStructure::FixedLimit;
+            config.ante = ChipAmount(5);   // Draw has no blinds; the ante builds the pot (D-23)
             break;
         }
         return config;

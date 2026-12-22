@@ -210,7 +210,7 @@ A reliable standalone poker hand evaluator.
 
 **Objective:** Implement the shared poker game lifecycle.
 
-**Status:** Complete (Hold'em and Omaha lifecycles; Five-Card Draw is rejected until Phase 9). Originally delivered fold-only with a caller-driven `advancePhase()`; Phase 5 replaced both with full betting and automatic progression.
+**Status:** Complete (Hold'em, Omaha and, since Phase 9, Five-Card Draw lifecycles). Originally delivered fold-only with a caller-driven `advancePhase()`; Phase 5 replaced both with full betting and automatic progression.
 ### Components
 
 - GameEngine
@@ -495,6 +495,8 @@ Playable Omaha, initially Pot-Limit Omaha.
 ## Phase 9: Five-Card Draw
 
 **Objective:** Add draw poker.
+
+**Status:** Complete. `rules::IGameRules` (`CommunityCardRules`, `FiveCardDrawRules`) replaced `VariantLayout` (D-22). `GameEngine::processDraw` runs the exchange; `Deck::returnToStock` implements the muck reshuffle (D-08); defaults are in D-23. The CLI gained `--variant draw`, `draw N N` and `stand`. Tests: `DrawScenarioTests` (13 hand-computed scenarios incl. 9-player stock exhaustion), `DrawSimulationTests` (300 seeded sessions), `GameRulesTests`, `Deck::returnToStock`, CLI parser/renderer/application draw tests.
 
 ### Tasks
 

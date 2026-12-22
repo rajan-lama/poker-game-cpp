@@ -21,7 +21,7 @@ namespace poker::cli
 
     int CliApplication::run()
     {
-        out_ << "Poker - hot-seat Texas Hold'em style table. Pass the device between players when asked.\n"
+        out_ << "Poker - hot-seat table. Pass the device between players when asked.\n"
              << "Type 'help' during your turn to see the commands.\n\n";
 
         for (;;)
@@ -112,6 +112,34 @@ namespace poker::cli
             if (const auto* error = std::get_if<ParseError>(&parsed)) { out_ << error->message << "\n"; continue; }
             if (std::holds_alternative<HelpRequest>(parsed)) { out_ << CliRenderer::commandHelp(); continue; }
             if (std::holds_alternative<QuitRequest>(parsed)) { return false; }
+
+            const bool drawing = playerView.value().maxDiscards.has_value();
+            if (const auto* exchange = std::get_if<ParsedDraw>(&parsed))
+            {
+                if (!drawing) { out_ << "There is no draw now. Type 'help' to see your options.\n"; continue; }
+                std::vector<domain::Card> discards;
+                bool valid = true;
+                for (const std::size_t position : exchange->positions)
+                {
+                    if (position > playerView.value().holeCards.size())
+                    {
+                        out_ << "There is no card " << position << ". Use the numbers shown next to your cards.\n";
+                        valid = false;
+                        break;
+                    }
+                    discards.push_back(playerView.value().holeCards[position - 1]);
+                }
+                if (!valid) { continue; }
+                const auto drawn = engine_.processDraw(actor, discards);
+                if (!drawn)
+                {
+                    out_ << CliRenderer::describe(drawn.error()) << "\n";   // nothing changed; ask again
+                    continue;
+                }
+                recent_ = renderer_.narrate(drawn.value());
+                return true;
+            }
+            if (drawing) { out_ << "It is time to draw: type 'draw 1 3' to exchange cards, or 'stand'.\n"; continue; }
 
             const auto& action = std::get<ParsedAction>(parsed).action;
             const auto result = engine_.processAction({actor, action});

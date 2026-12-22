@@ -114,4 +114,22 @@ namespace poker::testing
         top.push_back(boardCards[4]);
         return top;
     }
+
+    /// The top of a deck for one Five-Card Draw hand: five cards each, one at a time starting left of
+    /// the dealer, then `replacements` in the order the draws take them (no burn cards in Draw).
+    inline std::vector<domain::Card> drawDeck(const std::vector<std::string_view>& holesBySeat,
+                                              std::string_view replacements, std::size_t dealerSeat = 0)
+    {
+        const std::size_t seats = holesBySeat.size();
+        std::vector<std::vector<domain::Card>> holes;
+        for (const auto text : holesBySeat) { holes.push_back(cards(text)); }
+        std::vector<domain::Card> top;
+        for (std::size_t round = 0; round < 5; ++round)
+        {
+            for (std::size_t i = 1; i <= seats; ++i) { top.push_back(holes[(dealerSeat + i) % seats][round]); }
+        }
+        const auto extra = cards(replacements);
+        top.insert(top.end(), extra.begin(), extra.end());
+        return top;
+    }
 }

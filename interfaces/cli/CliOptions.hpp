@@ -18,9 +18,9 @@ namespace poker::cli
         std::int64_t startingChips = 1000;
         std::int64_t smallBlind = 5;
         std::int64_t bigBlind = 10;
-        std::int64_t ante = 0;
+        std::optional<std::int64_t> ante;   ///< Empty: the variant's default (0, or 5 for Draw).
         domain::GameVariant variant = domain::GameVariant::TexasHoldem;
-        domain::BettingStructure structure = domain::BettingStructure::NoLimit;
+        std::optional<domain::BettingStructure> structure;   ///< Empty: the variant's default (DECISIONS.md D-03).
         std::vector<std::string> names;   ///< Empty means "Player 1", "Player 2", ...
         bool clearScreen = true;
         bool help = false;

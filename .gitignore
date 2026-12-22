@@ -45,3 +45,7 @@ Thumbs.db
 *.swp
 *~
 
+
+# Unrelated Node project dropped in the working folder (own .git, node_modules); never part of this repo
+/texas-2026/
+/assets-bk/

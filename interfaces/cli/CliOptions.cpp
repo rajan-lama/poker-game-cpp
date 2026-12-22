@@ -42,9 +42,10 @@ namespace poker::cli
                "  --chips N            Starting chips per player (default 1000).\n"
                "  --small-blind N      Small blind (default 5).\n"
                "  --big-blind N        Big blind (default 10).\n"
-               "  --ante N             Ante per player (default 0).\n"
-               "  --variant V          holdem (default) or omaha.\n"
-               "  --structure S        nolimit (default), potlimit or fixedlimit.\n"
+               "  --ante N             Ante per player (default 0; 5 for draw).\n"
+               "  --variant V          holdem (default), omaha or draw (Five-Card Draw).\n"
+               "  --structure S        nolimit, potlimit or fixedlimit (default: nolimit for holdem, potlimit for omaha,\n"
+               "                       fixedlimit for draw, which supports nothing else).\n"
                "  --no-clear           Do not clear the screen (for logs and testing only: it gives up hot-seat privacy).\n"
                "  --help               Show this text.\n";
     }
@@ -97,7 +98,8 @@ namespace poker::cli
             {
                 if (value == "holdem") { options.variant = domain::GameVariant::TexasHoldem; }
                 else if (value == "omaha") { options.variant = domain::GameVariant::Omaha; }
-                else { return R::failure("--variant must be 'holdem' or 'omaha' (Five-Card Draw is not available yet)."); }
+                else if (value == "draw") { options.variant = domain::GameVariant::FiveCardDraw; }
+                else { return R::failure("--variant must be 'holdem', 'omaha' or 'draw'."); }
             }
             else if (arg == "--structure")
             {
@@ -136,11 +138,11 @@ namespace poker::cli
     domain::GameConfig toConfig(const CliOptions& options)
     {
         domain::GameConfig config = domain::GameConfig::defaultsFor(options.variant);
-        config.bettingStructure = options.structure;
+        if (options.structure) { config.bettingStructure = *options.structure; }
         config.startingChips = domain::ChipAmount(options.startingChips);
         config.smallBlind = domain::ChipAmount(options.smallBlind);
         config.bigBlind = domain::ChipAmount(options.bigBlind);
-        config.ante = domain::ChipAmount(options.ante);
+        if (options.ante) { config.ante = domain::ChipAmount(*options.ante); }
         config.randomSeed = options.seed;
         return config;
     }

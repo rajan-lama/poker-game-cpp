@@ -24,7 +24,8 @@ TEST(CliOptionsTest, DefaultsMatchTheDocumentedOnes)
     EXPECT_EQ(options.smallBlind, 5);
     EXPECT_EQ(options.bigBlind, 10);
     EXPECT_EQ(options.variant, GameVariant::TexasHoldem);
-    EXPECT_EQ(options.structure, BettingStructure::NoLimit);
+    EXPECT_FALSE(options.structure.has_value());   // each variant's own default applies
+    EXPECT_FALSE(options.ante.has_value());
     EXPECT_TRUE(options.clearScreen);
 }
 
@@ -68,7 +69,7 @@ TEST(CliOptionsTest, RejectsBadInputWithAMessage)
 {
     for (const auto& args : std::vector<std::vector<std::string_view>>{
              {"--players", "1"}, {"--players", "10"}, {"--players", "x"}, {"--seed", "-1"}, {"--chips", "abc"},
-             {"--big-blind", "-5"}, {"--variant", "draw"}, {"--structure", "wild"}, {"--bogus"}, {"--players"},
+             {"--big-blind", "-5"}, {"--variant", "stud"}, {"--structure", "wild"}, {"--bogus"}, {"--players"},
              {"--names", "A,,C"}, {"--names", "Solo"}, {"--names", "A,B", "--players", "3"}})
     {
         const auto result = parse(args);
@@ -93,4 +94,28 @@ TEST(CliOptionsTest, ConfigReflectsTheOptionsAndRecordsTheSeed)
     EXPECT_EQ(config.bettingStructure, BettingStructure::FixedLimit);
     EXPECT_EQ(config.ante.value(), 1);
     EXPECT_EQ(config.randomSeed, 9U);
+}
+
+TEST(CliOptionsTest, EachVariantKeepsItsOwnDefaultStructureAndAnte)
+{
+    const auto holdem = toConfig(parse({}).value());
+    const auto omaha = toConfig(parse({"--variant", "omaha"}).value());
+    const auto draw = toConfig(parse({"--variant", "draw"}).value());
+
+    EXPECT_EQ(holdem.bettingStructure, BettingStructure::NoLimit);
+    EXPECT_EQ(omaha.bettingStructure, BettingStructure::PotLimit);
+    EXPECT_EQ(draw.bettingStructure, BettingStructure::FixedLimit);
+    EXPECT_EQ(draw.variant, GameVariant::FiveCardDraw);
+    EXPECT_EQ(holdem.ante.value(), 0);
+    EXPECT_EQ(draw.ante.value(), 5);
+    EXPECT_TRUE(draw.validate());
+}
+
+TEST(CliOptionsTest, ExplicitStructureAndAnteOverrideTheVariantDefaults)
+{
+    const auto config = toConfig(parse({"--variant", "draw", "--ante", "0"}).value());
+    EXPECT_EQ(config.ante.value(), 0);
+
+    const auto invalid = toConfig(parse({"--variant", "draw", "--structure", "nolimit"}).value());
+    EXPECT_FALSE(invalid.validate());   // Draw supports Fixed-Limit only; the engine rejects the rest
 }

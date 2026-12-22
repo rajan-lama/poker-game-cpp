@@ -119,10 +119,24 @@ namespace poker::engine
         std::size_t handNumber;
     };
 
+    /// Public: how many cards a player exchanged (never which ones). Zero means "stands pat".
+    struct PlayerDrew
+    {
+        domain::PlayerId player;
+        std::size_t count;
+    };
+
+    /// Addressed to `player` only: the replacement cards just received.
+    struct DrawCardsReceived
+    {
+        domain::PlayerId player;
+        std::vector<domain::Card> cards;
+    };
+
     using EventData = std::variant<HandStarted, PrivateCardsDealt, ForcedBetPosted, PhaseChanged,
                                    CommunityCardsRevealed, PlayerToAct, PlayerActed, ShowdownStarted,
                                    HandEndedWithoutShowdown, UncalledBetReturned, PotAwarded, PlayerEliminated,
-                                   HandCompleted>;
+                                   HandCompleted, PlayerDrew, DrawCardsReceived>;
 
     struct GameEvent
     {

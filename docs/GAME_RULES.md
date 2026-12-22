@@ -349,7 +349,7 @@ Players can exchange selected cards to improve their hands.
 
 ## 5.3 First Betting Round
 
-Proposed defaults, pending confirmation (DECISIONS.md F-06): Fixed-Limit, an ante from every player, the first active player to the left of the dealer acts first in both betting rounds, the first round uses the small bet and the second round uses the big bet.
+Defaults (DECISIONS.md D-23, all configurable): Fixed-Limit, an ante from every player, the first active player to the left of the dealer acts first in both betting rounds, the first round uses the small bet and the second round uses the big bet.
 
 Players inspect their private cards.
 

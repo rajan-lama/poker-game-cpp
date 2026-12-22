@@ -142,3 +142,29 @@ TEST(CliRendererTest, EveryActionErrorHasAMessage)
         EXPECT_FALSE(CliRenderer::describe(error).empty());
     }
 }
+
+TEST(CliRendererDrawTest, NarratesHowManyCardsWereDrawnButNeverWhichOrWhat)
+{
+    std::vector<PlayerRegistration> players{{PlayerId(1), "Ann"}, {PlayerId(2), "Bob"}};
+    auto engine = GameEngine::create(poker::domain::GameConfig::defaultsFor(poker::domain::GameVariant::FiveCardDraw), players,
+                                     std::make_unique<poker::common::SeededRandomProvider>(3))
+                      .value();
+    CliRenderer renderer(engine.publicView());
+    ASSERT_TRUE(engine.startHand());
+    ASSERT_TRUE(engine.processAction({PlayerId(2), poker::engine::Check{}}));
+    ASSERT_TRUE(engine.processAction({PlayerId(1), poker::engine::Check{}}));
+    const auto before = engine.playerView(PlayerId(2)).value().holeCards;
+
+    const auto events = engine.processDraw(PlayerId(2), {before[0], before[1]}).value();
+    const auto lines = renderer.narrate(events);
+
+    ASSERT_EQ(lines.size(), 1U);
+    EXPECT_EQ(lines[0], "Bob draws 2 cards.");
+    const auto after = engine.playerView(PlayerId(2)).value().holeCards;
+    for (const auto& line : lines)
+    {
+        EXPECT_EQ(line.find(before[0].toString()), std::string::npos);
+        for (const auto& card : after) { EXPECT_EQ(line.find(card.toString()), std::string::npos); }
+    }
+    EXPECT_EQ(renderer.narrate(engine.processDraw(PlayerId(1), {}).value()).at(0), "Ann stands pat.");
+}

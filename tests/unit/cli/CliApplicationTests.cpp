@@ -42,8 +42,9 @@ namespace
                 return next;
             }
             const auto current = engine_.currentPlayer();
-            const auto legal = engine_.playerView(*current).value().legalActions;
-            return std::string(legal && legal->canCheck ? "check" : "call");
+            const auto view = engine_.playerView(*current).value();
+            if (view.maxDiscards) { return std::string("stand"); }
+            return std::string(view.legalActions && view.legalActions->canCheck ? "check" : "call");
         }
 
         bool confirmNextHand() override { return moreHands-- > 0; }
@@ -67,6 +68,15 @@ namespace
         poker::domain::GameConfig config;
         config.startingChips = poker::domain::ChipAmount(chips);
         return GameEngine::create(config, registrations, std::make_unique<SeededRandomProvider>(seed)).value();
+    }
+
+    GameEngine makeDrawEngine(std::uint64_t seed, std::size_t players = 3)
+    {
+        std::vector<PlayerRegistration> registrations;
+        for (std::uint32_t i = 1; i <= players; ++i) { registrations.push_back({PlayerId(i), "Player " + std::to_string(i)}); }
+        return GameEngine::create(poker::domain::GameConfig::defaultsFor(poker::domain::GameVariant::FiveCardDraw),
+                                  registrations, std::make_unique<SeededRandomProvider>(seed))
+            .value();
     }
 
     std::vector<std::string> splitScreens(const std::string& text)
@@ -339,4 +349,76 @@ TEST(CliApplicationTest, ANewHandAlwaysStartsWithAHandoverEvenForTheSamePlayer)
     EXPECT_EQ(engine.handNumber(), 2U);
     EXPECT_EQ(input.handovers, (std::vector<std::string>{"Player 1", "Player 2", "Player 2", "Player 3"}));
     EXPECT_NE(output.find("=== Hand 2 complete ==="), std::string::npos);
+}
+
+// ---------------------------------------------------------------- Five-Card Draw
+
+TEST(CliDrawTest, APassiveDrawHandRunsFromAnteToShowdown)
+{
+    GameEngine engine = makeDrawEngine(5);
+    ScriptedInput input(engine);
+
+    const std::string output = runGame(engine, input);
+
+    EXPECT_EQ(engine.phase(), GamePhase::Completed);
+    EXPECT_NE(output.find("posts the ante"), std::string::npos);
+    EXPECT_NE(output.find("--- The draw ---"), std::string::npos);
+    EXPECT_NE(output.find("stands pat"), std::string::npos);
+    EXPECT_NE(output.find("Showdown:"), std::string::npos);
+    EXPECT_EQ(output.find("small blind"), std::string::npos);
+    EXPECT_EQ(totalChips(engine), 3000);
+}
+
+TEST(CliDrawTest, TheDrawerSeesNumberedCardsAndTheDrawCommandExchangesThem)
+{
+    GameEngine engine = makeDrawEngine(5);
+    // Player 2 acts and draws first (left of the dealer); everyone checks, then player 2 draws cards 1 and 5.
+    ScriptedInput input(engine, {"check", "check", "check", "draw 1 5"});
+
+    const std::string output = runGame(engine, input);
+
+    EXPECT_NE(output.find("1:"), std::string::npos);
+    EXPECT_NE(output.find("5:"), std::string::npos);
+    EXPECT_NE(output.find("draw N N"), std::string::npos);
+    EXPECT_NE(output.find("Player 2 draws 2 cards."), std::string::npos);
+    EXPECT_NE(output.find("stands pat"), std::string::npos);   // the others
+    EXPECT_EQ(totalChips(engine), 3000);
+}
+
+TEST(CliDrawTest, BadDrawCommandsExplainThemselvesAndAskAgain)
+{
+    GameEngine engine = makeDrawEngine(5);
+    ScriptedInput input(engine, {"draw 1", "check", "check", "check",   // 'draw' during betting is refused
+                                 "draw 9", "draw 1 1", "draw 1 2 3 4", "check", "bet 10", "draw", "stand"});
+
+    const std::string output = runGame(engine, input);
+
+    EXPECT_NE(output.find("There is no draw now"), std::string::npos);
+    EXPECT_NE(output.find("There is no card 9"), std::string::npos);
+    EXPECT_NE(output.find("named the same card twice"), std::string::npos);
+    EXPECT_NE(output.find("more cards than you may exchange"), std::string::npos);
+    EXPECT_NE(output.find("It is time to draw"), std::string::npos);
+    EXPECT_NE(output.find("'draw' needs the card positions"), std::string::npos);
+    EXPECT_EQ(engine.phase(), GamePhase::Completed);
+    EXPECT_EQ(totalChips(engine), 3000);
+}
+
+// Heads-up: player 2 draws three cards, then player 1 takes a turn. Hands become public only at showdown, so no
+// screen before the final result screen may contain a "Showdown:" reveal. (Replacement cards are private events;
+// CliRendererDrawTest covers that the narration never names them.)
+TEST(CliDrawTest, HandsAreOnlyRevealedOnTheFinalScreen)
+{
+    GameEngine engine = makeDrawEngine(8, 2);
+    ScriptedInput input(engine, {"check", "check", "draw 1 2 3"});
+    std::ostringstream out;
+    CliApplication app(engine, input, out, true);
+    EXPECT_EQ(app.run(), 0);
+
+    const auto screens = splitScreens(out.str());
+    ASSERT_GE(screens.size(), 4U);
+    EXPECT_NE(screens.back().find("Showdown:"), std::string::npos);
+    for (std::size_t i = 0; i + 1 < screens.size(); ++i)
+    {
+        EXPECT_EQ(screens[i].find("Showdown:"), std::string::npos);
+    }
 }

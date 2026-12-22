@@ -58,7 +58,7 @@ namespace poker::domain
         ChipAmount startingChips{1000};
         ChipAmount smallBlind{5};
         ChipAmount bigBlind{10};
-        ChipAmount ante{0};
+        ChipAmount ante{0};   ///< Five-Card Draw defaults to an ante of 5 (DECISIONS.md D-23).
 
         FixedLimitConfig fixedLimit;
         std::size_t maxDrawCards = 3;   ///< Five-Card Draw replacement limit (DECISIONS.md D-12).

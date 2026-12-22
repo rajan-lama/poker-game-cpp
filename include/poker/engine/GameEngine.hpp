@@ -13,8 +13,9 @@
 #include "poker/engine/GamePhase.hpp"
 #include "poker/engine/GameView.hpp"
 #include "poker/engine/PlayerAction.hpp"
-#include "poker/engine/VariantLayout.hpp"
+#include "poker/engine/DrawError.hpp"
 #include "poker/evaluation/HandEvaluationResult.hpp"
+#include "poker/rules/IGameRules.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -27,7 +28,7 @@ namespace poker::engine
     enum class EngineError
     {
         InvalidConfig,        ///< GameConfig::validate() failed; call it for details.
-        UnsupportedVariant,   ///< Five-Card Draw arrives in Phase 9.
+        UnsupportedVariant,   ///< No rules exist for the configured variant.
         InvalidPlayerCount,
         DuplicatePlayerId,
         InvalidPlayerName,
@@ -58,7 +59,10 @@ namespace poker::engine
     /// Nothing outside the engine can change chips, cards, statuses or phases (AGENTS.md §3.5).
     ///
     /// Every operation either succeeds, returning the events it produced, or fails
-    /// without changing any game state. Five-Card Draw is rejected until Phase 9.
+    /// without changing any game state.
+    ///
+    /// Variant differences (cards dealt, blinds or antes only, the street sequence, the
+    /// draw) come from an IGameRules object; the lifecycle is the same for every variant.
     class GameEngine
     {
     public:
@@ -79,6 +83,13 @@ namespace poker::engine
         /// collects antes and blinds, shuffles, deals hole cards, and opens pre-flop betting.
         /// If every remaining player is all-in from the forced bets, the hand plays out at once.
         [[nodiscard]] common::Result<Events, EngineError> startHand();
+
+        /// During the Draw phase of Five-Card Draw, the player whose turn it is exchanges
+        /// `discards` (zero to GameConfig::maxDrawCards of their own cards) for new ones.
+        /// The replacements are private to that player. When the last player has drawn,
+        /// the second betting round opens.
+        [[nodiscard]] common::Result<Events, DrawError> processDraw(domain::PlayerId player,
+                                                                    const std::vector<domain::Card>& discards);
 
         /// The player whose turn it is submits an action. The hand then advances as far as
         /// it can: to the next player, the next street, or, when the hand ends, settlement.
@@ -106,14 +117,16 @@ namespace poker::engine
 
         /// Moves the hand forward until a player must act or the hand is finished.
         void continueHand(Events& events);
-        void dealNextStreet(Events& events);
+        void dealNextStreet(std::size_t count, Events& events);
+        void beginDraw(Events& events);
+        void beginBettingRound(Events& events);
         void runShowdown(Events& events);
         void endWithoutShowdown(Events& events);
         void settleAndComplete(const std::vector<std::optional<evaluation::HandEvaluationResult>>& hands,
                                Events& events);
 
         domain::GameConfig config_;
-        VariantLayout layout_;
+        std::unique_ptr<const rules::IGameRules> rules_;
         std::vector<domain::Player> players_;
         std::unique_ptr<common::IRandomProvider> random_;
         DealerManager dealerManager_;
@@ -124,6 +137,8 @@ namespace poker::engine
         std::size_t handNumber_ = 0;
         std::optional<BlindPositions> positions_;
         std::vector<bool> inHand_;
+        std::vector<std::size_t> drawQueue_;   ///< Seats still to draw, in turn order.
+        std::vector<domain::Card> muck_;       ///< Discards, reshuffled into the stock only if it runs dry.
         bool roundOpen_ = false;          ///< A betting round is in progress.
         bool handSettled_ = false;        ///< The hand's pot has been paid out.
         bool endedWithoutShowdown_ = false;
