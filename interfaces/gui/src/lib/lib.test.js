@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { cardDescription, cardImageFile, isRed, parseCard, rankLabel } from './cards.js';
+import { clampAmount, wagerOption } from './amounts.js';
+import { narrate, narrateAll, phaseTitle } from './events.js';
+import { errorMessage } from './messages.js';
+
+const players = [{ id: 1, name: 'Ann' }, { id: 2, name: 'Bob' }];
+
+describe('cards', () => {
+  it('parses rank and suit and rejects junk', () => {
+    expect(parseCard('Ah')).toEqual({ rank: 'A', suit: 'h' });
+    expect(parseCard('Td')).toEqual({ rank: 'T', suit: 'd' });
+    for (const bad of ['', 'A', 'Ahh', 'Xh', 'Ax', null, undefined, 12]) expect(parseCard(bad)).toBeNull();
+  });
+  it('labels tens as 10 and picks the artwork file', () => {
+    expect(rankLabel(parseCard('Th'))).toBe('10');
+    expect(cardImageFile('Th')).toBe('h10.svg');
+    expect(cardImageFile('As')).toBe('sA.svg');
+    expect(cardImageFile('7c')).toBe('c7.svg');
+    expect(cardImageFile('zz')).toBeNull();
+  });
+  it('knows the red suits and describes cards', () => {
+    expect(isRed(parseCard('Qh'))).toBe(true);
+    expect(isRed(parseCard('Qd'))).toBe(true);
+    expect(isRed(parseCard('Qs'))).toBe(false);
+    expect(cardDescription('Kc')).toBe('K of clubs');
+  });
+});
+
+describe('amounts', () => {
+  it('clamps into the legal range and survives bad input', () => {
+    expect(clampAmount(5, 10, 100)).toBe(10);
+    expect(clampAmount(500, 10, 100)).toBe(100);
+    expect(clampAmount('42.9', 10, 100)).toBe(42);
+    expect(clampAmount('abc', 10, 100)).toBe(10);
+    expect(clampAmount('', 10, 100)).toBe(10);
+  });
+  it('offers a bet when no bet is open and a raise otherwise', () => {
+    expect(wagerOption({ canBet: true, minBet: 10, maxBet: 90 })).toEqual({ type: 'bet', min: 10, max: 90, label: 'Bet' });
+    expect(wagerOption({ canRaise: true, minRaiseTo: 40, maxRaiseTo: 80 })).toEqual({ type: 'raise', min: 40, max: 80, label: 'Raise to' });
+    expect(wagerOption({ canFold: true })).toBeNull();
+    expect(wagerOption(null)).toBeNull();
+  });
+});
+
+describe('events', () => {
+  it('narrates actions with names and amounts', () => {
+    expect(narrate({ type: 'playerActed', player: 1, action: { type: 'raise', amount: 40 }, allIn: false }, players)).toBe('Ann raises to 40.');
+    expect(narrate({ type: 'playerActed', player: 2, action: { type: 'call' }, allIn: true }, players)).toBe('Bob calls (all-in).');
+    expect(narrate({ type: 'playerDrew', player: 2, count: 0 }, players)).toBe('Bob stands pat.');
+    expect(narrate({ type: 'playerDrew', player: 2, count: 1 }, players)).toBe('Bob draws 1 card.');
+    expect(narrate({ type: 'potAwarded', pot: 1, player: 1, amount: 60 }, players)).toBe('Ann wins 60 from side pot 1.');
+  });
+  it('skips bookkeeping events and unknown players do not crash', () => {
+    expect(narrate({ type: 'playerToAct', player: 1 }, players)).toBeNull();
+    expect(narrate({ type: 'phaseChanged' }, players)).toBeNull();
+    expect(narrate({ type: 'eliminated', player: 9 }, players)).toBe('Someone is out of the game.');
+    expect(narrateAll([{ seq: 1, type: 'playerToAct', player: 1 }, { seq: 2, type: 'eliminated', player: 1 }], players)).toEqual([
+      { seq: 2, text: 'Ann is out of the game.' },
+    ]);
+  });
+  it('labels board reveals with their street, even when several arrive at once', () => {
+    const events = [
+      { seq: 1, type: 'phaseChanged', to: 'flop' },
+      { seq: 2, type: 'communityCards', cards: ['6d', '3h', '2d'] },
+      { seq: 3, type: 'phaseChanged', to: 'turn' },
+      { seq: 4, type: 'communityCards', cards: ['Kc'] },
+      { seq: 5, type: 'phaseChanged', to: 'river' },
+      { seq: 6, type: 'communityCards', cards: ['7d'] },
+    ];
+    expect(narrateAll(events, players).map((l) => l.text)).toEqual(['Flop: 6d 3h 2d', 'Turn: Kc', 'River: 7d']);
+  });
+  it('titles phases', () => {
+    expect(phaseTitle('flop')).toBe('Flop');
+    expect(phaseTitle('mystery')).toBe('mystery');
+  });
+});
+
+describe('messages', () => {
+  it('has a friendly text for known codes and a fallback for the rest', () => {
+    expect(errorMessage('cannotCheck')).toMatch(/cannot check/i);
+    expect(errorMessage('somethingNew')).toMatch(/try again/i);
+  });
+});

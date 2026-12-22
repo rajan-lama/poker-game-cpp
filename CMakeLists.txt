@@ -142,6 +142,46 @@ poker_enable_warnings(poker_cli)
 poker_enable_sanitizers(poker_cli)
 
 # --------------------------------------------------
+# Web adapter: JSON API + server for the React client (DECISIONS.md D-24)
+# --------------------------------------------------
+
+option(POKER_BUILD_WEB "Build the web API server (fetches nlohmann/json and cpp-httplib)" ON)
+
+if(POKER_BUILD_WEB)
+    include(FetchContent)
+
+    # Header-only libraries: download only, do not run their own CMake projects.
+    FetchContent_Declare(
+        nlohmann_json
+        URL https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.zip
+        SOURCE_SUBDIR _headers_only
+    )
+    FetchContent_Declare(
+        cpp_httplib
+        URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.18.3.zip
+        SOURCE_SUBDIR _headers_only
+    )
+    FetchContent_MakeAvailable(nlohmann_json cpp_httplib)
+
+    add_library(poker_web_lib STATIC interfaces/web/WebApi.cpp)
+    target_include_directories(poker_web_lib PUBLIC interfaces/web)
+    # SYSTEM: third-party headers must not trigger our warning flags.
+    target_include_directories(poker_web_lib SYSTEM PUBLIC ${nlohmann_json_SOURCE_DIR}/include)
+    target_link_libraries(poker_web_lib PUBLIC Poker::Core)
+    poker_enable_warnings(poker_web_lib)
+    poker_enable_sanitizers(poker_web_lib)
+
+    add_executable(poker_web interfaces/web/main.cpp)
+    target_include_directories(poker_web SYSTEM PRIVATE ${cpp_httplib_SOURCE_DIR})
+    target_compile_definitions(poker_web PRIVATE POKER_GUI_DIST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/interfaces/gui/dist")
+    target_link_libraries(poker_web PRIVATE poker_web_lib)
+    find_package(Threads REQUIRED)
+    target_link_libraries(poker_web PRIVATE Threads::Threads)
+    poker_enable_warnings(poker_web)
+    poker_enable_sanitizers(poker_web)
+endif()
+
+# --------------------------------------------------
 # Testing
 # --------------------------------------------------
 
@@ -204,6 +244,11 @@ if(POKER_BUILD_TESTS)
     )
 
     target_include_directories(poker_tests PRIVATE tests/fixtures)
+
+    if(POKER_BUILD_WEB)
+        target_sources(poker_tests PRIVATE tests/unit/web/WebApiTests.cpp)
+        target_link_libraries(poker_tests PRIVATE poker_web_lib)
+    endif()
 
     poker_enable_warnings(poker_tests)
     poker_enable_sanitizers(poker_tests)

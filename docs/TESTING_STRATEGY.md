@@ -370,6 +370,10 @@ When more than five cards are available:
 
 `DrawScenarioTests.cpp` uses `drawDeck(...)` from the stacked-deck fixture to fix every dealt and replacement card, covering: a full hand with a draw and two rounds, standing pat, draw order, every rejected exchange (state unchanged), configurable limit (0 and 5), private replacement events, early fold-out, folded players skipped, an all-in player drawing with the second round skipped, 9-player stock exhaustion with muck reshuffle (25 seeds), and the small/big bet sizes. `DrawSimulationTests.cpp` plays 300 seeded sessions (2-9 players, random limits and random discards) checking chip conservation, unique cards, five cards per hand and phase order.
 
+## 5.5f Web Adapter and Client Tests
+
+`tests/unit/web/WebApiTests.cpp` calls `WebApi::handle` directly (no sockets): game creation and its validation, token authentication on every endpoint, private-card isolation between seats (a seat's response never contains another seat's card), legal-actions only for the player to act, the `since` event cursor, whole hands for Hold'em and Five-Card Draw through the API, rejected actions that leave state unchanged, and session end. `interfaces/gui` has Vitest unit tests for the client's pure logic (card parsing, amount clamping, event narration, error messages): `cd interfaces/gui && npm test`. The CI job `web-client` runs them and the production build. The full browser flow was checked by driving headless Chrome against the real server; that script is not part of the repository.
+
 ## 5.6 Exhaustive Count Verification
 
 The evaluator classifies all 2,598,960 five-card hands, and the totals must equal the exact combinatorial counts: 1,302,540 high card, 1,098,240 one pair, 123,552 two pair, 54,912 three of a kind, 10,200 straight, 5,108 flush, 3,744 full house, 624 four of a kind, and 40 straight flushes (of which 4 are royal flushes). These numbers come from combinatorics, not from the implementation, so the test is an independent oracle (`HandEvaluatorExhaustiveTests.cpp`).

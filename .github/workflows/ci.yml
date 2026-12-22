@@ -68,3 +68,27 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/asan --output-on-failure
+
+  web-client:
+    name: React client (test + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: interfaces/gui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: interfaces/gui/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

@@ -1,0 +1,590 @@
+#include "WebApi.hpp"
+
+#include "poker/common/SeededRandomProvider.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <random>
+#include <variant>
+
+namespace poker::web
+{
+    using nlohmann::json;
+    using namespace poker::engine;
+
+    namespace
+    {
+        constexpr std::size_t MAX_NAME_LENGTH = 24;
+
+        template <class... Ts>
+        struct Overloaded : Ts...
+        {
+            using Ts::operator()...;
+        };
+        template <class... Ts>
+        Overloaded(Ts...) -> Overloaded<Ts...>;
+
+        ApiResponse reply(int status, const json& body)
+        {
+            return ApiResponse{status, body.dump()};
+        }
+
+        ApiResponse failure(int status, const std::string& code, const std::string& message)
+        {
+            return reply(status, json{{"error", {{"code", code}, {"message", message}}}});
+        }
+
+        std::string randomHex(std::size_t bytes)
+        {
+            static thread_local std::random_device device;
+            std::string out;
+            static constexpr char DIGITS[] = "0123456789abcdef";
+            for (std::size_t i = 0; i < bytes; ++i)
+            {
+                const unsigned value = device() & 0xFFU;
+                out.push_back(DIGITS[value >> 4]);
+                out.push_back(DIGITS[value & 0xFU]);
+            }
+            return out;
+        }
+
+        json cardsJson(const std::vector<domain::Card>& cards)
+        {
+            json out = json::array();
+            for (const auto& card : cards) { out.push_back(card.toString()); }
+            return out;
+        }
+
+        std::string handStatusName(domain::HandStatus status)
+        {
+            switch (status)
+            {
+            case domain::HandStatus::Active: return "active";
+            case domain::HandStatus::Folded: return "folded";
+            case domain::HandStatus::AllIn:  return "allIn";
+            }
+            return "unknown";
+        }
+
+        std::string seatStatusName(domain::SeatStatus status)
+        {
+            switch (status)
+            {
+            case domain::SeatStatus::Seated:     return "seated";
+            case domain::SeatStatus::Eliminated: return "eliminated";
+            case domain::SeatStatus::SittingOut: return "sittingOut";
+            }
+            return "unknown";
+        }
+
+        std::string phaseCode(GamePhase phase)
+        {
+            switch (phase)
+            {
+            case GamePhase::Waiting:            return "waiting";
+            case GamePhase::Starting:           return "starting";
+            case GamePhase::Dealing:            return "dealing";
+            case GamePhase::PreFlop:            return "preFlop";
+            case GamePhase::Flop:               return "flop";
+            case GamePhase::Turn:               return "turn";
+            case GamePhase::River:              return "river";
+            case GamePhase::FirstBettingRound:  return "firstBettingRound";
+            case GamePhase::Draw:               return "draw";
+            case GamePhase::SecondBettingRound: return "secondBettingRound";
+            case GamePhase::Showdown:           return "showdown";
+            case GamePhase::Settlement:         return "settlement";
+            case GamePhase::Completed:          return "completed";
+            }
+            return "unknown";
+        }
+
+        std::string variantName(domain::GameVariant variant)
+        {
+            switch (variant)
+            {
+            case domain::GameVariant::TexasHoldem:  return "holdem";
+            case domain::GameVariant::Omaha:        return "omaha";
+            case domain::GameVariant::FiveCardDraw: return "draw";
+            }
+            return "unknown";
+        }
+
+        std::string structureName(domain::BettingStructure structure)
+        {
+            switch (structure)
+            {
+            case domain::BettingStructure::NoLimit:    return "nolimit";
+            case domain::BettingStructure::PotLimit:   return "potlimit";
+            case domain::BettingStructure::FixedLimit: return "fixedlimit";
+            }
+            return "unknown";
+        }
+
+        std::string actionErrorCode(ActionError error)
+        {
+            switch (error)
+            {
+            case ActionError::NoActiveRound:      return "noActiveRound";
+            case ActionError::UnknownPlayer:      return "unknownPlayer";
+            case ActionError::InvalidSeat:        return "invalidSeat";
+            case ActionError::PlayerCannotAct:    return "playerCannotAct";
+            case ActionError::NotPlayersTurn:     return "notPlayersTurn";
+            case ActionError::CannotCheck:        return "cannotCheck";
+            case ActionError::NothingToCall:      return "nothingToCall";
+            case ActionError::BetNotAllowed:      return "betNotAllowed";
+            case ActionError::NothingToRaise:     return "nothingToRaise";
+            case ActionError::InvalidAmount:      return "invalidAmount";
+            case ActionError::InsufficientChips:  return "insufficientChips";
+            case ActionError::BelowMinimum:       return "belowMinimum";
+            case ActionError::AboveMaximum:       return "aboveMaximum";
+            case ActionError::BettingNotReopened: return "bettingNotReopened";
+            case ActionError::RaiseCapReached:    return "raiseCapReached";
+            }
+            return "invalidAction";
+        }
+
+        std::string drawErrorCode(DrawError error)
+        {
+            switch (error)
+            {
+            case DrawError::NoDrawInProgress: return "noDrawInProgress";
+            case DrawError::UnknownPlayer:    return "unknownPlayer";
+            case DrawError::NotPlayersTurn:   return "notPlayersTurn";
+            case DrawError::TooManyDiscards:  return "tooManyDiscards";
+            case DrawError::CardNotInHand:    return "cardNotInHand";
+            case DrawError::DuplicateDiscard: return "duplicateDiscard";
+            }
+            return "invalidDraw";
+        }
+
+        json actionJson(const ActionKind& action)
+        {
+            return std::visit(
+                Overloaded{[](const Fold&) { return json{{"type", "fold"}}; },
+                           [](const Check&) { return json{{"type", "check"}}; },
+                           [](const Call&) { return json{{"type", "call"}}; },
+                           [](const Bet& a) { return json{{"type", "bet"}, {"amount", a.amount.value()}}; },
+                           [](const Raise& a) { return json{{"type", "raise"}, {"amount", a.raiseTo.value()}}; },
+                           [](const AllIn&) { return json{{"type", "allIn"}}; }},
+                action);
+        }
+
+        json legalJson(const LegalActions& legal)
+        {
+            return json{{"canFold", legal.canFold},
+                        {"canCheck", legal.canCheck},
+                        {"canCall", legal.canCall},
+                        {"callAmount", legal.callAmount.value()},
+                        {"canBet", legal.canBet},
+                        {"minBet", legal.minBet.value()},
+                        {"maxBet", legal.maxBet.value()},
+                        {"canRaise", legal.canRaise},
+                        {"minRaiseTo", legal.minRaiseTo.value()},
+                        {"maxRaiseTo", legal.maxRaiseTo.value()},
+                        {"canAllIn", legal.canAllIn},
+                        {"allInTotal", legal.allInTotal.value()}};
+        }
+
+        json eventJson(const EventData& data)
+        {
+            return std::visit(
+                Overloaded{
+                    [](const HandStarted& e) {
+                        return json{{"type", "handStarted"}, {"hand", e.handNumber}, {"dealer", e.dealer.value()},
+                                    {"smallBlind", e.smallBlind.value()}, {"bigBlind", e.bigBlind.value()}};
+                    },
+                    [](const PrivateCardsDealt& e) {
+                        return json{{"type", "privateCardsDealt"}, {"player", e.player.value()}, {"cards", cardsJson(e.cards)}};
+                    },
+                    [](const ForcedBetPosted& e) {
+                        const char* kind = e.kind == ForcedBetKind::Ante ? "ante"
+                                           : e.kind == ForcedBetKind::SmallBlind ? "smallBlind" : "bigBlind";
+                        return json{{"type", "forcedBet"}, {"player", e.player.value()}, {"kind", kind},
+                                    {"amount", e.amount.value()}};
+                    },
+                    [](const PhaseChanged& e) {
+                        return json{{"type", "phaseChanged"}, {"from", phaseCode(e.from)}, {"to", phaseCode(e.to)}};
+                    },
+                    [](const CommunityCardsRevealed& e) {
+                        return json{{"type", "communityCards"}, {"cards", cardsJson(e.cards)}};
+                    },
+                    [](const PlayerToAct& e) { return json{{"type", "playerToAct"}, {"player", e.player.value()}}; },
+                    [](const PlayerActed& e) {
+                        return json{{"type", "playerActed"}, {"player", e.player.value()}, {"action", actionJson(e.action)},
+                                    {"committed", e.committed.value()}, {"allIn", e.allIn}};
+                    },
+                    [](const ShowdownStarted& e) {
+                        json hands = json::array();
+                        for (const auto& hand : e.hands)
+                        {
+                            hands.push_back({{"player", hand.player.value()}, {"cards", cardsJson(hand.cards)},
+                                             {"handName", hand.handName}});
+                        }
+                        return json{{"type", "showdown"}, {"hands", hands}};
+                    },
+                    [](const HandEndedWithoutShowdown& e) {
+                        return json{{"type", "wonWithoutShowdown"}, {"player", e.winner.value()}};
+                    },
+                    [](const UncalledBetReturned& e) {
+                        return json{{"type", "uncalledBetReturned"}, {"player", e.player.value()}, {"amount", e.amount.value()}};
+                    },
+                    [](const PotAwarded& e) {
+                        return json{{"type", "potAwarded"}, {"pot", e.potIndex}, {"player", e.player.value()},
+                                    {"amount", e.amount.value()}};
+                    },
+                    [](const PlayerEliminated& e) { return json{{"type", "eliminated"}, {"player", e.player.value()}}; },
+                    [](const HandCompleted& e) { return json{{"type", "handCompleted"}, {"hand", e.handNumber}}; },
+                    [](const PlayerDrew& e) {
+                        return json{{"type", "playerDrew"}, {"player", e.player.value()}, {"count", e.count}};
+                    },
+                    [](const DrawCardsReceived& e) {
+                        return json{{"type", "drawCardsReceived"}, {"player", e.player.value()}, {"cards", cardsJson(e.cards)}};
+                    }},
+                data);
+        }
+
+        /// A JSON number that is a whole, positive integer within a sane range.
+        std::optional<std::int64_t> positiveInteger(const json& value)
+        {
+            if (!value.is_number_integer()) { return std::nullopt; }
+            const auto n = value.get<std::int64_t>();
+            if (n <= 0 || n > 1'000'000'000'000LL) { return std::nullopt; }
+            return n;
+        }
+
+        std::optional<json> parseBody(const std::string& body)
+        {
+            if (body.empty()) { return json::object(); }
+            json parsed = json::parse(body, nullptr, false);
+            if (parsed.is_discarded() || !parsed.is_object()) { return std::nullopt; }
+            return parsed;
+        }
+
+        /// The optional ?since=N cursor: events with a higher sequence number are returned. Empty on bad input.
+        std::optional<std::size_t> sinceOf(const ApiRequest& request)
+        {
+            std::size_t since = 0;
+            const auto it = request.query.find("since");
+            if (it == request.query.end()) { return since; }
+            const auto& text = it->second;
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), since);
+            if (error != std::errc{} || end != text.data() + text.size()) { return std::nullopt; }
+            return since;
+        }
+
+        /// "/api/games/abc/action" -> {"abc", "action"}.
+        struct Route
+        {
+            bool valid = false;
+            std::string id;
+            std::string action;
+        };
+
+        Route routeOf(const std::string& path)
+        {
+            const std::string prefix = "/api/games/";
+            if (path.rfind(prefix, 0) != 0) { return {}; }
+            const std::string rest = path.substr(prefix.size());
+            const auto slash = rest.find('/');
+            Route route;
+            route.valid = true;
+            route.id = rest.substr(0, slash);
+            if (slash != std::string::npos) { route.action = rest.substr(slash + 1); }
+            if (route.id.empty()) { route.valid = false; }
+            return route;
+        }
+    }
+
+    WebApi::WebApi() : WebApi(Options{}) {}
+
+    WebApi::WebApi(Options options) : options_(std::move(options))
+    {
+        if (!options_.seedSource)
+        {
+            options_.seedSource = [] {
+                static thread_local std::random_device device;
+                return (static_cast<std::uint64_t>(device()) << 32U) | device();
+            };
+        }
+        if (!options_.tokenSource) { options_.tokenSource = [] { return randomHex(16); }; }
+    }
+
+    ApiResponse WebApi::handle(const ApiRequest& request)
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+
+        if (request.path == "/api/games")
+        {
+            if (request.method != "POST") { return failure(405, "methodNotAllowed", "Use POST to create a game."); }
+            return createGame(request);
+        }
+        const Route route = routeOf(request.path);
+        if (!route.valid) { return failure(404, "notFound", "No such endpoint."); }
+        const auto found = games_.find(route.id);
+        if (found == games_.end()) { return failure(404, "gameNotFound", "No such game."); }
+        Game& game = found->second;
+
+        if (route.action.empty())
+        {
+            if (request.method != "GET") { return failure(405, "methodNotAllowed", "Use GET."); }
+            return showGame(game, request);
+        }
+        if (request.method != "POST") { return failure(405, "methodNotAllowed", "Use POST."); }
+        if (route.action == "start") { return startHand(game, request); }
+        if (route.action == "action") { return act(game, request); }
+        if (route.action == "draw") { return draw(game, request); }
+        return failure(404, "notFound", "No such endpoint.");
+    }
+
+    const WebApi::Seat* WebApi::authenticate(const Game& game, const ApiRequest& request) const
+    {
+        if (request.token.empty()) { return nullptr; }
+        for (const Seat& seat : game.seats)
+        {
+            if (seat.token == request.token) { return &seat; }
+        }
+        return nullptr;
+    }
+
+    // ------------------------------------------------------------------ creating a game
+
+    ApiResponse WebApi::createGame(const ApiRequest& request)
+    {
+        const auto body = parseBody(request.body);
+        if (!body) { return failure(400, "invalidJson", "The request body must be a JSON object."); }
+        if (games_.size() >= options_.maxGames) { return failure(503, "tooManyGames", "The server is full."); }
+
+        domain::GameVariant variant = domain::GameVariant::TexasHoldem;
+        if (const auto it = body->find("variant"); it != body->end())
+        {
+            const std::string v = it->is_string() ? it->get<std::string>() : "";
+            if (v == "holdem") { variant = domain::GameVariant::TexasHoldem; }
+            else if (v == "omaha") { variant = domain::GameVariant::Omaha; }
+            else if (v == "draw") { variant = domain::GameVariant::FiveCardDraw; }
+            else { return failure(400, "invalidVariant", "variant must be holdem, omaha or draw."); }
+        }
+        domain::GameConfig config = domain::GameConfig::defaultsFor(variant);
+
+        if (const auto it = body->find("structure"); it != body->end())
+        {
+            const std::string s = it->is_string() ? it->get<std::string>() : "";
+            if (s == "nolimit") { config.bettingStructure = domain::BettingStructure::NoLimit; }
+            else if (s == "potlimit") { config.bettingStructure = domain::BettingStructure::PotLimit; }
+            else if (s == "fixedlimit") { config.bettingStructure = domain::BettingStructure::FixedLimit; }
+            else { return failure(400, "invalidStructure", "structure must be nolimit, potlimit or fixedlimit."); }
+        }
+        const auto chipField = [&](const char* key, domain::ChipAmount& target, bool allowZero) -> bool {
+            const auto it = body->find(key);
+            if (it == body->end()) { return true; }
+            if (allowZero && it->is_number_integer() && it->get<std::int64_t>() == 0)
+            {
+                target = domain::ChipAmount(0);
+                return true;
+            }
+            const auto n = positiveInteger(*it);
+            if (!n) { return false; }
+            target = domain::ChipAmount(*n);
+            return true;
+        };
+        if (!chipField("chips", config.startingChips, false) || !chipField("smallBlind", config.smallBlind, false) ||
+            !chipField("bigBlind", config.bigBlind, false) || !chipField("ante", config.ante, true))
+        {
+            return failure(400, "invalidAmount", "chips, blinds and ante must be whole numbers (ante may be 0).");
+        }
+
+        const auto namesIt = body->find("names");
+        if (namesIt == body->end() || !namesIt->is_array()) { return failure(400, "invalidNames", "names must be a list of 2 to 9 names."); }
+        std::vector<PlayerRegistration> registrations;
+        std::vector<Seat> seats;
+        for (const json& entry : *namesIt)
+        {
+            if (!entry.is_string()) { return failure(400, "invalidNames", "Every name must be text."); }
+            std::string name = entry.get<std::string>();
+            if (name.empty() || name.size() > MAX_NAME_LENGTH)
+            {
+                return failure(400, "invalidNames", "Names must be 1 to 24 characters.");
+            }
+            const auto id = domain::PlayerId(static_cast<std::uint32_t>(registrations.size() + 1));
+            registrations.push_back({id, name});
+            seats.push_back({id, std::move(name), options_.tokenSource()});
+        }
+
+        std::uint64_t seed = options_.seedSource();
+        if (const auto it = body->find("seed"); it != body->end())
+        {
+            if (!it->is_number_unsigned()) { return failure(400, "invalidSeed", "seed must be a whole number."); }
+            seed = it->get<std::uint64_t>();
+        }
+        config.randomSeed = seed;
+
+        auto created = GameEngine::create(config, std::move(registrations), std::make_unique<common::SeededRandomProvider>(seed));
+        if (!created)
+        {
+            return failure(400, created.error() == EngineError::InvalidPlayerCount ? "invalidNames" : "invalidConfig",
+                           "The game settings are not valid for this variant.");
+        }
+
+        const std::string id = options_.tokenSource();
+        json players = json::array();
+        for (const Seat& seat : seats) { players.push_back({{"id", seat.id.value()}, {"name", seat.name}, {"token", seat.token}}); }
+        games_.emplace(id, Game{std::move(created).value(), std::move(seats), {}, 1});
+        return reply(201, json{{"gameId", id}, {"seed", seed}, {"players", players}});
+    }
+
+    // ------------------------------------------------------------------ reading state
+
+    json WebApi::stateFor(const Game& game, const Seat& seat, std::size_t since) const
+    {
+        const auto personal = game.engine.playerView(seat.id);
+        const PublicGameView& view = personal.value().publicView;
+        const auto& config = game.engine.config();
+
+        json players = json::array();
+        for (const auto& p : view.players)
+        {
+            json entry{{"id", p.id.value()},
+                       {"name", p.name},
+                       {"chips", p.chips.value()},
+                       {"handStatus", handStatusName(p.handStatus)},
+                       {"seatStatus", seatStatusName(p.seatStatus)},
+                       {"cardCount", p.cardCount},
+                       {"isDealer", p.isDealer},
+                       {"isSmallBlind", p.isSmallBlind},
+                       {"isBigBlind", p.isBigBlind},
+                       {"roundBet", p.roundBet.value()},
+                       {"handContribution", p.handContribution.value()}};
+            if (p.revealedCards) { entry["revealedCards"] = cardsJson(*p.revealedCards); }
+            players.push_back(std::move(entry));
+        }
+
+        json log = json::array();
+        std::size_t last = since;
+        for (const LogEntry& entry : game.log)
+        {
+            if (entry.seq <= since) { continue; }
+            last = std::max(last, entry.seq);
+            if (entry.recipient && *entry.recipient != seat.id) { continue; }
+            json item = entry.data;
+            item["seq"] = entry.seq;
+            log.push_back(std::move(item));
+        }
+
+        json you{{"id", seat.id.value()},
+                 {"name", seat.name},
+                 {"cards", cardsJson(personal.value().holeCards)},
+                 {"isTurn", view.currentPlayer && *view.currentPlayer == seat.id},
+                 {"legalActions", personal.value().legalActions ? legalJson(*personal.value().legalActions) : json(nullptr)},
+                 {"maxDiscards", personal.value().maxDiscards ? json(*personal.value().maxDiscards) : json(nullptr)}};
+
+        return json{{"variant", variantName(config.variant)},
+                    {"structure", structureName(config.bettingStructure)},
+                    {"hand", view.handNumber},
+                    {"phase", phaseCode(view.phase)},
+                    {"board", cardsJson(view.communityCards)},
+                    {"pot", view.pot.value()},
+                    {"currentBet", view.currentBet.value()},
+                    {"currentPlayer", view.currentPlayer ? json(view.currentPlayer->value()) : json(nullptr)},
+                    {"handInProgress", view.phase != GamePhase::Waiting && view.phase != GamePhase::Completed},
+                    {"sessionOver", game.engine.isSessionOver()},
+                    {"players", players},
+                    {"you", you},
+                    {"log", log},
+                    {"lastSeq", last}};
+    }
+
+    ApiResponse WebApi::showGame(Game& game, const ApiRequest& request)
+    {
+        const Seat* seat = authenticate(game, request);
+        if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
+        const auto since = sinceOf(request);
+        if (!since) { return failure(400, "invalidSince", "since must be a number."); }
+        return reply(200, stateFor(game, *seat, *since));
+    }
+
+    // ------------------------------------------------------------------ changing state
+
+    void WebApi::record(Game& game, const GameEngine::Events& events)
+    {
+        for (const GameEvent& event : events)
+        {
+            game.log.push_back({game.nextSeq++, event.recipient, eventJson(event.data)});
+        }
+    }
+
+    ApiResponse WebApi::startHand(Game& game, const ApiRequest& request)
+    {
+        const Seat* seat = authenticate(game, request);
+        if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
+        const auto since = sinceOf(request);
+        if (!since) { return failure(400, "invalidSince", "since must be a number."); }
+        auto started = game.engine.startHand();
+        if (!started)
+        {
+            const char* code = started.error() == EngineError::SessionOver ? "sessionOver" : "handInProgress";
+            return failure(409, code, "A new hand cannot be dealt now.");
+        }
+        record(game, started.value());
+        return reply(200, stateFor(game, *seat, *since));
+    }
+
+    ApiResponse WebApi::act(Game& game, const ApiRequest& request)
+    {
+        const Seat* seat = authenticate(game, request);
+        if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
+        const auto since = sinceOf(request);
+        if (!since) { return failure(400, "invalidSince", "since must be a number."); }
+        const auto body = parseBody(request.body);
+        if (!body) { return failure(400, "invalidJson", "The request body must be a JSON object."); }
+
+        const std::string type = body->contains("type") && (*body)["type"].is_string() ? (*body)["type"].get<std::string>() : "";
+        ActionKind action;
+        if (type == "fold") { action = Fold{}; }
+        else if (type == "check") { action = Check{}; }
+        else if (type == "call") { action = Call{}; }
+        else if (type == "allIn") { action = AllIn{}; }
+        else if (type == "bet" || type == "raise")
+        {
+            const auto amount = body->contains("amount") ? positiveInteger((*body)["amount"]) : std::nullopt;
+            if (!amount) { return failure(400, "invalidAmount", "amount must be a whole number above zero."); }
+            if (type == "bet") { action = Bet{domain::ChipAmount(*amount)}; }
+            else { action = Raise{domain::ChipAmount(*amount)}; }
+        }
+        else { return failure(400, "invalidType", "type must be fold, check, call, bet, raise or allIn."); }
+
+        auto result = game.engine.processAction({seat->id, action});
+        if (!result)
+        {
+            return failure(409, actionErrorCode(result.error()), "That action is not allowed right now.");
+        }
+        record(game, result.value());
+        return reply(200, stateFor(game, *seat, *since));
+    }
+
+    ApiResponse WebApi::draw(Game& game, const ApiRequest& request)
+    {
+        const Seat* seat = authenticate(game, request);
+        if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
+        const auto since = sinceOf(request);
+        if (!since) { return failure(400, "invalidSince", "since must be a number."); }
+        const auto body = parseBody(request.body);
+        if (!body) { return failure(400, "invalidJson", "The request body must be a JSON object."); }
+        const auto it = body->find("discard");
+        if (it == body->end() || !it->is_array()) { return failure(400, "invalidDiscard", "discard must be a list of card positions."); }
+
+        // Positions index the seat's own hand, so a client never names cards it does not hold.
+        const auto hand = game.engine.playerView(seat->id).value().holeCards;
+        std::vector<domain::Card> discards;
+        for (const json& position : *it)
+        {
+            if (!position.is_number_unsigned() || position.get<std::size_t>() >= hand.size())
+            {
+                return failure(400, "invalidDiscard", "Each position must be a card number in your hand.");
+            }
+            discards.push_back(hand[position.get<std::size_t>()]);
+        }
+        auto result = game.engine.processDraw(seat->id, discards);
+        if (!result) { return failure(409, drawErrorCode(result.error()), "That exchange is not allowed right now."); }
+        record(game, result.value());
+        return reply(200, stateFor(game, *seat, *since));
+    }
+}

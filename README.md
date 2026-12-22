@@ -278,7 +278,7 @@ Development will proceed incrementally.
 | 7     | CLI interface                | Complete |
 | 8     | Omaha                        | Complete |
 | 9     | Five-Card Draw               | Complete |
-| 10    | GUI interface                | Planned |
+| 10    | GUI interface                | Web client (React) working; mobile packaging open |
 | 11    | Advanced features and AI     | Future  |
 | 12    | Network multiplayer          | Future  |
 
@@ -335,7 +335,7 @@ The CLI target is `poker_cli` (built to `build/debug/poker_cli`). It plays hot-s
 ./build/debug/poker_cli --help                            # every option
 ```
 
-Before each turn the screen is cleared and the game asks you to pass the device to the next player, so nobody sees another player's cards. On your turn the screen shows the table, your cards, and what you may do. Commands: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms: `f x c b r a ? q`). Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles.
+Before each turn the screen is cleared and the game asks you to pass the device to the next player, so nobody sees another player's cards. On your turn the screen shows the table, your cards, and what you may do. Commands: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms: `f x c b r a ? q`). In Five-Card Draw (`--variant draw`) the draw turn uses `draw 1 3` (exchange the cards at those positions) or `stand`. Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles.
 
 ## 11. Core Engineering Principles
 
@@ -343,9 +343,24 @@ Before each turn the screen is cleared and the game asks you to pass the device 
 
 Poker rules must be implemented and tested accurately before adding additional variants.
 
+### Run the web client
+
+The web client is a React app (`interfaces/gui`, built with Vite) that talks to `poker_web`, a C++ server that owns the engine and exposes it as a JSON API (DECISIONS.md D-24). The browser never applies poker rules; it shows the legal actions the server reports.
+
+```bash
+cmake --preset debug && cmake --build --preset debug      # builds poker_web (fetches nlohmann/json and cpp-httplib)
+cd interfaces/gui && npm install && npm run build         # builds the React client into interfaces/gui/dist
+npm run assets                                            # optional: copy card artwork from assets-bk (see below)
+cd ../.. && ./build/debug/poker_web                       # then open http://127.0.0.1:8080
+```
+
+Hot-seat works as in the CLI: after every move a "pass the device" screen hides the cards until the next player taps it. For development run `./build/debug/poker_web` and `npm run dev` (port 5173, proxies `/api` to the server). The server listens on `127.0.0.1` only; `--host 0.0.0.0` exposes it to your network (there is no login beyond the per-seat tokens, so use it on trusted networks). The client has unit tests (`npm test`).
+
+Each seat receives an unguessable token when the game is created, and every API call carries it, so the server returns only that seat's private cards. This is the groundwork for one phone per player. A mobile app can wrap the same client (PWA or Capacitor) later.
+
 ### Image assets
 
-`assets-bk/` holds the artwork for the future GUI (`game/cards-svg/` has the 52 card faces, `game/card_back.png`, `game/table.svg`, dealer and blind markers). The text CLI does not use it. It was supplied by the project owner from their `texas-2026` project, which is marked `UNLICENSED`, so the folder is git-ignored until the redistribution rights are confirmed. No image in this project was generated.
+`assets-bk/` holds the artwork for the future GUI (`game/cards-svg/` has the 52 card faces, `game/card_back.png`, `game/table.svg`, dealer and blind markers). The text CLI does not use it; the web client uses it through `npm run assets` (copies it to `interfaces/gui/public/cards`, also git-ignored) and falls back to CSS-drawn cards without it. It was supplied by the project owner from their `texas-2026` project, which is marked `UNLICENSED`, so the folder is git-ignored until the redistribution rights are confirmed. No image in this project was generated.
 
 ### One engine, multiple variants
 
