@@ -414,6 +414,8 @@ Fully playable Texas Hold'em engine.
 
 **Objective:** Allow human players to play through the terminal.
 
+**Status:** Complete. `poker_cli` plays hot-seat Texas Hold'em (and Omaha) for 2–9 players with all three betting structures, the pass-to-player prompt, input validation through the engine, and a game-over summary. `IGameView` and `CLIView` are folded into `CliRenderer`/`CliApplication` (see CLASS_DESIGN §10.3). The MVP definition in AGENTS.md §16 is met, apart from the still-open Phase 0 items (CI, formatting).
+
 ### Components
 
 - IGameView

@@ -778,25 +778,31 @@ Conceptual operations:
 
 ## 10.2 IPlayerInput
 
-**Responsibility:** Obtain user actions.
+**Responsibility:** Obtain human input for a hot-seat game.
 
-Conceptual operations:
+Implemented operations (`interfaces/cli/IPlayerInput.hpp`):
 
-- getPlayerAction.
-- getPlayerName.
-- getGameConfiguration.
+- `confirmHandover(playerName)`: wait until the named player holds the device; false means quit or end of input.
+- `readCommand(prompt)`: read one command line; empty at end of input.
+- `confirmNextHand()`: whether to deal another hand.
+
+`StdinPlayerInput` reads a stream; tests use scripted implementations.
 
 ## 10.3 CLI Implementation
 
-The CLI should implement the presentation contracts.
+Implemented in `interfaces/cli/` as the library `poker_cli_lib` (namespace `poker::cli`) plus the thin executable `poker_cli`. The engine is the only owner of rules; the CLI prints, reads, and forwards actions. `IGameView` as a separate interface was not needed for one front end; it is introduced if the GUI needs to share a contract.
 
-Responsibilities:
+| Class | Responsibility |
+| --- | --- |
+| `CliApplication` | The hot-seat loop: deal a hand, hand over the device, show the screen, read and forward actions, show results |
+| `CliRenderer` | Formats public tables, the viewer's private section, narrated events, standings and error messages. Only `privateSection` prints hole cards |
+| `parseCommand` | Text to action (`fold`, `check`, `call`, `bet N`, `raise N`, `allin`, `help`, `quit`); text handling only |
+| `CliOptions` | Command-line options to `GameConfig` and player registrations |
+| `IPlayerInput`, `StdinPlayerInput` | Input abstraction and its terminal implementation |
 
-- Read terminal input.
-- Format game information.
-- Display cards.
-- Display betting options.
-- Display game results.
+Privacy (D-10): when the player to act changes (and at the start of every hand), the screen is cleared and only the hand-over prompt is shown; after the player confirms, it is cleared again and that player's screen is drawn. Narration of other players' actions is public information only. The previous player's action is shown on the next player's screen. Showdown cards are shown only through the engine's showdown event.
+
+Rejected actions are explained and the player is asked again; the engine state is untouched. `--no-clear` replaces screen clearing with a separator and is for logs and testing only.
 
 ## 10.4 GUI Implementation
 

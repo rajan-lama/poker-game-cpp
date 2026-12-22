@@ -358,6 +358,10 @@ When more than five cards are available:
 
 `tests/simulation/BettingSimulationTests.cpp` plays 600 seeded multi-street betting sequences (2–9 seats, all three structures, optional antes, random stacks). Each move is drawn at random from `legalActions()` and must be accepted by `apply()`, which keeps the two in agreement. After each step it checks chip conservation, that hand contributions equal the pot, no negative stacks, that zero-stack players are all-in, and that every round terminates. A second test checks that illegal moves are rejected without changing state.
 
+## 5.5c CLI Tests
+
+`tests/unit/cli/` tests the terminal layer without a terminal. `CliApplication` takes an `IPlayerInput` and an output stream, so scripted games run in memory. Covered: command parsing (including bad amounts), option parsing, rendering of narration and screens, whole scripted hands, and invalid input leaving the engine untouched. The privacy tests split the output at every screen clear and check that each turn screen shows exactly the cards of the player who was handed the device, that the screen before it (the hand-over prompt) shows no cards, that a hand won by folding reveals nothing, and that a new hand starts with a hand-over even when the same player acts first again.
+
 ## 5.6 Exhaustive Count Verification
 
 The evaluator classifies all 2,598,960 five-card hands, and the totals must equal the exact combinatorial counts: 1,302,540 high card, 1,098,240 one pair, 123,552 two pair, 54,912 three of a kind, 10,200 straight, 5,108 flush, 3,744 full house, 624 four of a kind, and 40 straight flushes (of which 4 are royal flushes). These numbers come from combinatorics, not from the implementation, so the test is an independent oracle (`HandEvaluatorExhaustiveTests.cpp`).

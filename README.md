@@ -275,7 +275,7 @@ Development will proceed incrementally.
 | 4     | Betting engine               | Complete |
 | 5     | Pot management               | Complete |
 | 6     | Texas Hold'em                | Planned |
-| 7     | CLI interface                | Planned |
+| 7     | CLI interface                | Complete |
 | 8     | Omaha                        | Planned |
 | 9     | Five-Card Draw               | Planned |
 | 10    | GUI interface                | Planned |
@@ -315,7 +315,16 @@ ctest --preset debug
 
 ### Run the CLI
 
-The CLI target is `poker_cli` (built to `build/debug/poker_cli`).
+The CLI target is `poker_cli` (built to `build/debug/poker_cli`). It plays hot-seat poker for 2 to 9 players on one machine:
+
+```bash
+./build/debug/poker_cli                                   # 4 players, Texas Hold'em, No-Limit
+./build/debug/poker_cli --names Ann,Bob,Cy --seed 42     # named players, reproducible shuffles
+./build/debug/poker_cli --variant omaha --structure potlimit --players 3
+./build/debug/poker_cli --help                            # every option
+```
+
+Before each turn the screen is cleared and the game asks you to pass the device to the next player, so nobody sees another player's cards. On your turn the screen shows the table, your cards, and what you may do. Commands: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms: `f x c b r a ? q`). Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles.
 
 ## 11. Core Engineering Principles
 

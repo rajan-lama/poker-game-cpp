@@ -114,13 +114,27 @@ poker_enable_sanitizers(poker_core)
 # CLI executable
 # --------------------------------------------------
 
+add_library(poker_cli_lib STATIC
+    interfaces/cli/ActionParser.cpp
+    interfaces/cli/CliApplication.cpp
+    interfaces/cli/CliOptions.cpp
+    interfaces/cli/CliRenderer.cpp
+    interfaces/cli/StdinPlayerInput.cpp
+)
+
+target_include_directories(poker_cli_lib PUBLIC interfaces/cli)
+target_link_libraries(poker_cli_lib PUBLIC Poker::Core)
+
+poker_enable_warnings(poker_cli_lib)
+poker_enable_sanitizers(poker_cli_lib)
+
 add_executable(poker_cli
     interfaces/cli/main.cpp
 )
 
 target_link_libraries(poker_cli
     PRIVATE
-        Poker::Core
+        poker_cli_lib
 )
 
 poker_enable_warnings(poker_cli)
@@ -147,6 +161,10 @@ if(POKER_BUILD_TESTS)
     FetchContent_MakeAvailable(googletest)
 
     add_executable(poker_tests
+        tests/unit/cli/ActionParserTests.cpp
+        tests/unit/cli/CliApplicationTests.cpp
+        tests/unit/cli/CliOptionsTests.cpp
+        tests/unit/cli/CliRendererTests.cpp
         tests/unit/common/core_smoke_test.cpp
         tests/unit/common/ResultTests.cpp
         tests/unit/common/SeededRandomProviderTests.cpp
@@ -175,7 +193,7 @@ if(POKER_BUILD_TESTS)
 
     target_link_libraries(poker_tests
         PRIVATE
-            Poker::Core
+            poker_cli_lib
             GTest::gtest_main
     )
 

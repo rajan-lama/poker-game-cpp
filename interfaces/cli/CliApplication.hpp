@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CliRenderer.hpp"
+#include "IPlayerInput.hpp"
+
+#include "poker/engine/GameEngine.hpp"
+
+#include <iosfwd>
+#include <optional>
+
+namespace poker::cli
+{
+    /// Runs a hot-seat game in a terminal on top of a GameEngine.
+    ///
+    /// Privacy (DECISIONS.md D-10): whenever the player to act changes, the screen is
+    /// cleared and only "pass the device to X" is shown. The player's own cards appear
+    /// only after they confirm, and no other player's cards are ever printed before showdown.
+    /// All rules live in the engine: this class prints, reads, and forwards actions.
+    class CliApplication
+    {
+    public:
+        CliApplication(engine::GameEngine& engine, IPlayerInput& input, std::ostream& out, bool clearScreen);
+
+        /// Plays hands until the session ends or a player quits. Returns 0.
+        int run();
+
+    private:
+        /// Plays one hand. False if the players asked to quit.
+        [[nodiscard]] bool playHand();
+        [[nodiscard]] bool takeTurn(domain::PlayerId actor);
+        void clear();
+        void showHandResult();
+
+        engine::GameEngine& engine_;
+        IPlayerInput& input_;
+        std::ostream& out_;
+        bool clearScreen_;
+        CliRenderer renderer_;
+        std::vector<std::string> recent_;            ///< Public events since the last screen.
+        std::optional<domain::PlayerId> lastViewer_;  ///< Who last had the device.
+    };
+}
