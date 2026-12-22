@@ -1,0 +1,415 @@
+# Poker Game Engine
+
+A modular, extensible, multi-variant poker game engine built with modern C++.
+
+[![Language](https://img.shields.io/badge/Language-C%2B%2B20-blue.svg)](https://isocpp.org/)
+[![Build](https://img.shields.io/badge/Build-CMake-green.svg)](https://cmake.org/)
+[![Testing](https://img.shields.io/badge/Testing-GoogleTest-orange.svg)](https://google.github.io/googletest/)
+[![Status](https://img.shields.io/badge/Status-Documentation%20Phase-yellow.svg)]()
+
+## 1. Overview
+
+Poker Game Engine is an experimental software engineering project designed to build a reusable, extensible poker engine using modern C++.
+
+The project supports multiple poker variants through a shared game engine rather than implementing each game independently.
+
+It is intended to serve two purposes:
+
+1. **Learning:** Explore C++, object-oriented programming, software architecture, algorithms, data structures, and software testing through a practical project.
+2. **Engineering:** Build a maintainable, testable, and extensible poker engine that can eventually support desktop interfaces, AI players, simulations, and network multiplayer.
+
+The engine will initially focus on three poker variants:
+
+- Texas Hold'em.
+- Omaha.
+- Five-Card Draw.
+
+The project will begin with a command-line interface and later introduce a graphical interface.
+
+## 2. Project Objectives
+
+### Learning objectives
+
+- Apply modern C++ programming principles.
+- Understand object-oriented design.
+- Practice encapsulation, abstraction, and polymorphism.
+- Apply design patterns where appropriate.
+- Understand memory ownership and resource management.
+- Implement game-related algorithms.
+- Write automated unit and integration tests.
+- Use CMake for project organization and builds.
+- Practice professional software development workflows.
+
+### Engineering objectives
+
+- Build one reusable poker engine.
+- Support multiple poker variants.
+- Separate game rules from presentation.
+- Implement accurate betting and pot calculations.
+- Support different betting structures.
+- Provide deterministic testing and reproducible simulations.
+- Prepare the architecture for future network multiplayer.
+- Maintain a clear and comprehensive technical specification.
+
+## 3. Supported Game Variants
+
+### Texas Hold'em
+
+<details>
+<summary>Initial configuration</summary>
+
+- Two private cards per player.
+- Five community cards.
+- Pre-flop, flop, turn, and river.
+- Best five-card hand wins.
+- Initial betting structure: No-Limit.
+
+</details>
+
+### Omaha
+
+<details>
+<summary>Initial configuration</summary>
+
+- Four private cards per player.
+- Five community cards.
+- Players must use exactly two private cards and three community cards.
+- Initial betting structure: Pot-Limit Omaha.
+
+</details>
+
+### Five-Card Draw
+
+<details>
+<summary>Initial configuration</summary>
+
+- Five private cards per player.
+- A draw phase.
+- Players can exchange cards.
+- Initial replacement limit: Three cards.
+- Initial betting structure: Fixed-Limit.
+
+</details>
+
+These are the default configurations. Betting structures and draw restrictions remain configurable where the variant supports alternatives.
+
+**Release order (docs/DECISIONS.md D-02):** the first release is Texas Hold'em (No-Limit) in the CLI with hot-seat multiplayer. Omaha and Five-Card Draw follow on the same engine.
+
+## 4. Project Scope
+
+| Feature         | Initial target          | Future target                |
+| --------------- | ----------------------- | ---------------------------- |
+| Game variants   | Three variants          | Additional variants          |
+| Players         | 2–9                     | Configurable                 |
+| Interface       | CLI                     | GUI                          |
+| Multiplayer     | Local                   | Network                      |
+| Betting         | Core structures         | Expanded rule configurations |
+| Hand evaluation | Standard poker rankings | Additional formats           |
+| AI opponents    | Not initially           | Yes                          |
+| Simulation      | Basic testing           | Advanced simulations         |
+| Game history    | Basic                   | Replay and statistics        |
+
+## 5. Architecture
+
+The project follows a layered, modular architecture.
+
+```text
+                 +-------------------------+
+                 |      User Interface     |
+                 |                         |
+                 |       CLI / GUI         |
+                 +------------+------------+
+                              |
+                 +------------v------------+
+                 |    Application Layer    |
+                 |                         |
+                 | GameService             |
+                 | GameSession             |
+                 | PlayerActionService     |
+                 +------------+------------+
+                              |
+                 +------------v------------+
+                 |       Game Engine       |
+                 |                         |
+                 | GameEngine              |
+                 | GameState               |
+                 | BettingEngine           |
+                 | PotManager              |
+                 | TurnManager             |
+                 +------------+------------+
+                              |
+                 +------------v------------+
+                 |      Variant Rules      |
+                 |                         |
+                 | TexasHoldemRules        |
+                 | OmahaRules              |
+                 | FiveCardDrawRules       |
+                 +------------+------------+
+                              |
+                 +------------v------------+
+                 |       Domain Layer      |
+                 |                         |
+                 | Card                    |
+                 | Deck                    |
+                 | Hand                    |
+                 | Player                  |
+                 | Pot                     |
+                 +------------+------------+
+                              |
+                 +------------v------------+
+                 |     Hand Evaluation     |
+                 |                         |
+                 | HandEvaluator           |
+                 | HandComparator          |
+                 +-------------------------+
+```
+
+### Architectural principles
+
+- Separation of concerns.
+- Composition over inheritance.
+- Encapsulation of game state.
+- Dependency injection where useful.
+- Interface-based abstraction for interchangeable components.
+- Independent game rules.
+- Reusable domain models.
+- Testable business logic.
+
+The game engine must not depend on CLI or GUI implementations.
+
+## 6. Technology Stack
+
+| Technology                 | Purpose                            |
+| -------------------------- | ---------------------------------- |
+| C++20                      | Primary programming language       |
+| CMake                      | Build system                       |
+| STL                        | Core data structures and utilities |
+| GoogleTest                 | Unit and integration testing       |
+| CTest                      | Test execution                     |
+| Git                        | Version control                    |
+| GitHub Actions             | Continuous integration             |
+| AddressSanitizer           | Memory error detection             |
+| UndefinedBehaviorSanitizer | Undefined behavior detection       |
+| Static analysis tools      | Code quality                       |
+
+C++20 is the confirmed standard (DECISIONS.md D-01).
+
+## 7. Repository Structure
+
+Proposed repository structure:
+
+```text
+poker-game/
+│
+├── README.md
+├── AGENTS.md
+├── CMakeLists.txt
+├── .gitignore
+│
+├── docs/
+│   ├── GAME_DESIGN.md
+│   ├── ARCHITECTURE.md
+│   ├── GAME_RULES.md
+│   ├── CLASS_DESIGN.md
+│   ├── TESTING_STRATEGY.md
+│   ├── DEVELOPMENT_ROADMAP.md
+│   ├── DECISIONS.md
+│   └── archive/
+│
+├── include/
+│   └── poker/
+│       ├── domain/
+│       ├── engine/
+│       ├── rules/
+│       ├── evaluation/
+│       ├── application/
+│       ├── interfaces/
+│       └── common/
+│
+├── src/
+│   ├── domain/
+│   ├── engine/
+│   ├── rules/
+│   ├── evaluation/
+│   ├── application/
+│   └── common/
+│
+├── interfaces/
+│   ├── cli/
+│   └── gui/
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── simulation/
+│   └── fixtures/
+```
+
+This structure is a design target. Directories and implementation files will be introduced progressively as development begins.
+
+## 8. Documentation
+
+The documentation is the source of truth for the design and development process.
+
+| Document                                                | Description                                    |
+| ------------------------------------------------------- | ---------------------------------------------- |
+| [GAME_DESIGN.md](docs/GAME_DESIGN.md)                   | Product vision and game design                 |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)                 | System architecture and layers                 |
+| [GAME_RULES.md](docs/GAME_RULES.md)                     | Poker rules and betting mechanics              |
+| [CLASS_DESIGN.md](docs/CLASS_DESIGN.md)                 | Classes, responsibilities, and relationships   |
+| [TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md)         | Testing approach and acceptance criteria       |
+| [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)   | Development phases and milestones              |
+| [AGENTS.md](AGENTS.md)                                  | Instructions for developers and coding agents  |
+| [DECISIONS.md](docs/DECISIONS.md)                       | Confirmed and deferred decisions               |
+
+## 9. Development Roadmap
+
+Development will proceed incrementally.
+
+| Phase | Milestone                    | Status  |
+| ----- | ---------------------------- | ------- |
+| 0     | Project foundation           | In progress |
+| 1     | Domain layer                 | Planned |
+| 2     | Hand evaluation              | Planned |
+| 3     | Game state and orchestration | Planned |
+| 4     | Betting engine               | Planned |
+| 5     | Pot management               | Planned |
+| 6     | Texas Hold'em                | Planned |
+| 7     | CLI interface                | Planned |
+| 8     | Omaha                        | Planned |
+| 9     | Five-Card Draw               | Planned |
+| 10    | GUI interface                | Planned |
+| 11    | Advanced features and AI     | Future  |
+| 12    | Network multiplayer          | Future  |
+
+See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for detailed acceptance criteria.
+
+## 10. Build and Development
+
+The CMake foundation exists: core library, CLI stub, and a GoogleTest smoke test. GoogleTest is downloaded at configure time, so the first configure needs network access.
+
+### Prerequisites
+
+- A C++20-compatible compiler.
+- CMake.
+- Git.
+- GoogleTest for testing.
+
+### Configure
+
+```bash
+cmake --preset debug
+```
+
+### Build
+
+```bash
+cmake --build --preset debug
+```
+
+### Run tests
+
+```bash
+ctest --preset debug
+```
+
+### Run the CLI
+
+The CLI target is `poker_cli` (built to `build/debug/poker_cli`).
+
+## 11. Core Engineering Principles
+
+### Correctness before features
+
+Poker rules must be implemented and tested accurately before adding additional variants.
+
+### One engine, multiple variants
+
+Different variants should reuse the same core engine through explicit rules and configurations.
+
+### Interface independence
+
+CLI and GUI must use the same application and game-engine functionality.
+
+### Testability
+
+Important components must be independently testable.
+
+### Reproducibility
+
+Randomized game scenarios must be reproducible through controlled card sequences and recorded seeds.
+
+### Maintainability
+
+Prefer clear responsibilities and simple abstractions over unnecessary complexity.
+
+### Security and privacy
+
+Private cards, player actions, and game state must be exposed only to the appropriate participants. Future network multiplayer will require additional security controls.
+
+## 12. Current Project Status
+
+<details>
+<summary>Documentation phase</summary>
+
+The project currently has a documented design covering:
+
+- Product requirements.
+- Game rules.
+- Architecture.
+- Class responsibilities.
+- Testing strategy.
+- Development roadmap.
+- Coding-agent guidelines.
+- Confirmed decision log (DECISIONS.md).
+
+No C++ implementation is claimed to be complete.
+
+The next milestone is Phase 1: Card, Deck, `Result`, and the injectable random provider, with tests.
+
+</details>
+
+## 13. Future Possibilities
+
+Once the core engine is stable, the architecture may support:
+
+- AI poker opponents.
+- Human-versus-AI games.
+- Automated poker simulations.
+- Hand-history recording.
+- Game replay.
+- Player statistics.
+- Multiple table management.
+- Network multiplayer.
+- Tournament mode.
+- Additional poker variants.
+- GUI animations and card interactions.
+
+These are future possibilities, not requirements for the initial MVP.
+
+## 14. Contributing and Development Workflow
+
+Before implementing a feature:
+
+1. Read the relevant design documents.
+2. Understand the existing architecture.
+3. Identify the affected components.
+4. Define expected behavior.
+5. Add or update tests.
+6. Implement the smallest complete change.
+7. Run the test suite.
+8. Update documentation where necessary.
+
+All contributions should follow `AGENTS.md`.
+
+## 15. License
+
+License selection is pending.
+
+A license should be selected before public distribution.
+
+---
+
+**Project principle:**
+
+Build a correct, reusable poker engine first. Add interfaces, variants, AI, and networking as independent capabilities around that engine.

@@ -1,0 +1,44 @@
+# DECISIONS.md
+
+# Modular Poker Game Engine – C++
+
+**Status:** Canonical decision log. All decisions below are **confirmed** unless marked otherwise.
+**Rule:** When a decision changes, update this file first, then the affected documents (see AGENTS.md §2).
+
+This file replaces the open-decision registers in the archived
+`archive/SPECIFICATION_REVIEW.md` and `archive/IMPLEMENTATION_READINESS.md`.
+
+---
+
+## 1. Confirmed Decisions
+
+| ID    | Decision                  | Resolution                                                                                                                                                                     | Canonical document                    |
+| ----- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| D-01  | C++ standard              | **C++20.** `std::expected` (C++23) is not used; the project defines its own `Result<T, E>` type.                                                                               | AGENTS §5, CLASS_DESIGN §15           |
+| D-02  | MVP / first release       | **Texas Hold'em, No-Limit, CLI hot-seat, 2–9 players.** Omaha and Five-Card Draw follow as later milestones.                                                                    | DEVELOPMENT_ROADMAP §6                |
+| D-03  | Variant betting defaults  | Hold'em: No-Limit. Omaha: Pot-Limit. Five-Card Draw: Fixed-Limit. Hold'em/Omaha may be configured with any structure; Draw supports Fixed-Limit only until further decision.    | GAME_RULES §6.1                       |
+| D-04  | Short all-in reopening    | A raise below the minimum full raise does **not** reopen betting for players who already acted. Several short raises whose cumulative increase is ≥ one full raise **do** reopen it. | GAME_RULES §6.8                       |
+| D-05  | Royal flush               | **Not a separate category.** It is an Ace-high Straight Flush. "Royal Flush" is a display name only.                                                                            | GAME_RULES §2, CLASS_DESIGN §3.9      |
+| D-06  | Odd-chip distribution     | Per split pot, odd chips go one at a time to winners in clockwise order starting with the first winner to the left of the dealer button.                                       | GAME_RULES §8.7                       |
+| D-07  | Session type              | **Freezeout.** Eliminated players do not return; the session ends when one player holds all chips. Moving button (the button always advances to the next *surviving* seat).   | GAME_RULES §7.5                       |
+| D-08  | Draw deck exhaustion      | If the stock cannot satisfy all draws, the muck (discards) is shuffled and used for the remaining replacements. Burn and the stock are never mixed with live hands.            | GAME_RULES §5.4                       |
+| D-09  | Showdown                  | MVP auto-reveals all remaining hands. Optional mucking is a future feature.                                                                                                     | GAME_RULES §9.1                       |
+| D-10  | Hot-seat privacy          | Before private cards are shown, the CLI clears the screen and displays a "pass to Player X – press Enter" prompt. Only the acting player's cards are ever shown.               | GAME_DESIGN §10.1                     |
+| D-11  | Fixed-limit raise cap     | Configurable; default 4 bets per round (1 bet + 3 raises). Cap does not apply heads-up by default (configurable).                                                               | GAME_RULES §6.1                       |
+| D-12  | Draw replacement limit    | Default 3 cards, configurable (0–5). Zero allowed.                                                                                                                              | GAME_RULES §5.4                       |
+| D-13  | Pot-limit formula         | Maximum *raise-to* = current bet + pot (all chips in the middle before the player acts) + amount to call. Worked example in GAME_RULES §6.1.                                                | GAME_RULES §6.1                       |
+| D-14  | Randomness                | `IRandomProvider` injected into `Deck`. Provides a seeded production implementation and a "stacked deck" test implementation. Shuffle uses an in-project Fisher–Yates so seeds are portable across standard libraries. | CLASS_DESIGN §11                      |
+| D-15  | Architecture simplifications | Actions are a `std::variant`/value type (no command class per action). Game phases are an enum plus a transition table (no State-pattern classes). The engine **returns events**; there is no subscribe/notify observer. No `GameStateManager`; `GameController` is retired; its role is played by `GameService` in the application layer. | ARCHITECTURE §5, §7                   |
+| D-16  | Chip accounting source of truth | Per-hand contributions live **only** in the engine's betting/pot ledger. `Player` holds stack, hand status and cards, and exposes no public mutators.                      | CLASS_DESIGN §2.4                     |
+| D-17  | Heads-up and blinds       | Heads-up: button posts the small blind and acts first pre-flop, last post-flop. The big blind gets the option to raise when only called. A player short of a blind posts all they have (all-in). | GAME_RULES §7                         |
+
+## 2. Deferred Decisions
+
+| ID   | Decision                    | Blocking milestone  |
+| ---- | --------------------------- | ------------------- |
+| F-01 | GUI framework               | GUI                 |
+| F-02 | Network protocol            | Network multiplayer |
+| F-03 | Secure online randomness    | Network multiplayer |
+| F-04 | Draw: maximum player count  | Five-Card Draw (reshuffle rule D-08 makes 9 players possible; revisit if playtesting disagrees) |
+| F-05 | Optional mucking at showdown | Post-MVP           |
+| F-06 | Five-Card Draw defaults: ante amount, first actor (proposed: first active player left of the dealer in both rounds), bet sizes (proposed: small bet before the draw, big bet after) | Five-Card Draw |

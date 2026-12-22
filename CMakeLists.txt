@@ -1,0 +1,147 @@
+
+cmake_minimum_required(VERSION 3.21)
+
+project(PokerGameEngine
+    VERSION 0.1.0
+    DESCRIPTION "A modular multi-variant poker game engine"
+    LANGUAGES CXX
+)
+
+# --------------------------------------------------
+# C++ configuration
+# --------------------------------------------------
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# --------------------------------------------------
+# Build options
+# --------------------------------------------------
+
+option(POKER_BUILD_TESTS "Build unit tests" ON)
+option(POKER_ENABLE_WARNINGS "Enable compiler warnings" ON)
+option(POKER_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+
+# --------------------------------------------------
+# Compiler warnings
+# --------------------------------------------------
+
+function(poker_enable_warnings target)
+    if(NOT POKER_ENABLE_WARNINGS)
+        return()
+    endif()
+
+    if(MSVC)
+        target_compile_options(${target} PRIVATE
+            /W4
+            /permissive-
+        )
+    else()
+        target_compile_options(${target} PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+            -Wconversion
+            -Wshadow
+        )
+    endif()
+endfunction()
+
+# --------------------------------------------------
+# Sanitizers
+# --------------------------------------------------
+
+function(poker_enable_sanitizers target)
+    if(NOT POKER_ENABLE_SANITIZERS)
+        return()
+    endif()
+
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+        )
+
+        target_link_options(${target} PRIVATE
+            -fsanitize=address,undefined
+        )
+    elseif(MSVC)
+        message(WARNING
+            "POKER_ENABLE_SANITIZERS is not configured for MSVC."
+        )
+    endif()
+endfunction()
+
+# --------------------------------------------------
+# Core library
+# --------------------------------------------------
+
+add_library(poker_core
+    src/common/library.cpp
+)
+
+add_library(Poker::Core ALIAS poker_core)
+
+target_include_directories(poker_core
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+)
+
+poker_enable_warnings(poker_core)
+poker_enable_sanitizers(poker_core)
+
+# --------------------------------------------------
+# CLI executable
+# --------------------------------------------------
+
+add_executable(poker_cli
+    interfaces/cli/main.cpp
+)
+
+target_link_libraries(poker_cli
+    PRIVATE
+        Poker::Core
+)
+
+poker_enable_warnings(poker_cli)
+poker_enable_sanitizers(poker_cli)
+
+# --------------------------------------------------
+# Testing
+# --------------------------------------------------
+
+if(POKER_BUILD_TESTS)
+    include(CTest)
+
+    enable_testing()
+
+    include(FetchContent)
+
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        googletest
+        URL https://github.com/google/googletest/archive/refs/tags/v1.15.2.zip
+    )
+
+    FetchContent_MakeAvailable(googletest)
+
+    add_executable(poker_tests
+        tests/unit/common/core_smoke_test.cpp
+    )
+
+    target_link_libraries(poker_tests
+        PRIVATE
+            Poker::Core
+            GTest::gtest_main
+    )
+
+    poker_enable_warnings(poker_tests)
+    poker_enable_sanitizers(poker_tests)
+
+    include(GoogleTest)
+
+    gtest_discover_tests(poker_tests)
+endif()
