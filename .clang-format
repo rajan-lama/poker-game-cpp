@@ -1,0 +1,22 @@
+# Describes the style the code already follows (Allman braces, 4 spaces, namespace
+# contents indented). Written without clang-format available, so it is an approximation:
+# treat differences it reports in existing files as a reason to adjust this file first.
+# CI does not enforce formatting.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++20
+IndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Allman
+NamespaceIndentation: All
+AccessModifierOffset: -4
+IndentCaseLabels: false
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AlwaysBreakTemplateDeclarations: Yes
+SpaceAfterTemplateKeyword: true
+SortIncludes: CaseSensitive
+FixNamespaceComments: false

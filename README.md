@@ -268,7 +268,7 @@ Development will proceed incrementally.
 
 | Phase | Milestone                    | Status  |
 | ----- | ---------------------------- | ------- |
-| 0     | Project foundation           | In progress |
+| 0     | Project foundation           | Complete |
 | 1     | Domain layer                 | Complete |
 | 2     | Hand evaluation              | Complete |
 | 3     | Game state and orchestration | Complete |
@@ -312,6 +312,17 @@ cmake --build --preset debug
 ```bash
 ctest --preset debug
 ```
+
+### Continuous integration
+
+`.github/workflows/ci.yml` builds and tests every push to `main` and every pull request on Linux (GCC and Clang, debug and release), macOS, and an AddressSanitizer/UBSan build on Linux. To run the same checks locally:
+
+```bash
+cmake --preset release && cmake --build --preset release && ctest --preset release
+cmake -S . -B build/asan -DPOKER_ENABLE_SANITIZERS=ON && cmake --build build/asan && ctest --test-dir build/asan
+```
+
+`.clang-format` and `.editorconfig` describe the code style (Allman braces, 4 spaces). Formatting is not enforced by CI.
 
 ### Run the CLI
 

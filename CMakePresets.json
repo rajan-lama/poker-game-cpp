@@ -1,4 +1,3 @@
-
 {
   "version": 3,
   "cmakeMinimumRequired": {
@@ -45,7 +44,13 @@
       "output": {
         "outputOnFailure": true
       }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      }
     }
   ]
 }
-

@@ -72,7 +72,7 @@ The initial implementation should avoid unnecessary external dependencies.
 
 **Objective:** Establish the repository and development environment.
 
-**Status:** In progress. Done: git repository, CMake project and presets (`debug`, `release`), core library target, CLI stub, GoogleTest smoke test (builds and passes on macOS, Apple clang). Sanitizer build (`-DPOKER_ENABLE_SANITIZERS=ON`) verified. Remaining: CI pipeline, formatting configuration.
+**Status:** Complete. Git repository, CMake project and presets (`debug`, `release`), core library, GoogleTest, sanitizer build (`-DPOKER_ENABLE_SANITIZERS=ON`), GitHub Actions CI (`.github/workflows/ci.yml`: Linux GCC and Clang, Linux release, macOS, and an ASan/UBSan job), `.clang-format` and `.editorconfig`. The code was also built and tested locally with GCC 15 / libstdc++ and in Release mode. Formatting is described but not enforced in CI because `clang-format` was not available to verify the configuration against the existing code; enforce it once the config has been checked.
 
 ### Tasks
 
