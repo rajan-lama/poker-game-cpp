@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Cover from './components/Cover.jsx';
+import SeatApp from './components/SeatApp.jsx';
 import Setup from './components/Setup.jsx';
 import Table from './components/Table.jsx';
 import { ArtworkContext, useArtworkProbe } from './artwork.js';
 import { api } from './lib/api.js';
-import { narrateAll } from './lib/events.js';
+import { nextLines } from './lib/events.js';
 import { errorMessage } from './lib/messages.js';
+import { joinHash, parseJoinHash } from './lib/seat.js';
 
 const STORAGE_KEY = 'poker.session';
-const MAX_LINES = 80;
+const SEAT_KEY = 'poker.seat';
+const INVITES_KEY = 'poker.invites';
 
 function loadSession() {
   try {
@@ -18,8 +21,27 @@ function loadSession() {
   }
 }
 
+function loadJson(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The seat this device plays: from a join link, else the one remembered from last time. */
+function initialSeat() {
+  const fromLink = parseJoinHash(window.location.hash);
+  if (fromLink) {
+    localStorage.setItem(SEAT_KEY, JSON.stringify(fromLink));
+    return fromLink;
+  }
+  return loadJson(SEAT_KEY);
+}
+
 export default function App() {
   const artwork = useArtworkProbe();
+  const [seat, setSeat] = useState(initialSeat);
   const [session, setSession] = useState(loadSession);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [view, setView] = useState(null);
@@ -34,9 +56,7 @@ export default function App() {
   const ingest = useCallback((state) => {
     setView(state);
     lastSeq.current = state.lastSeq;
-    const fresh = narrateAll(state.log, state.players);
-    const newHand = state.log.some((e) => e.type === 'handStarted');
-    setLines((current) => [...(newHand ? [] : current), ...fresh].slice(-MAX_LINES));
+    setLines((current) => nextLines(current, state));
   }, []);
 
   const run = useCallback(async (job) => {
@@ -68,10 +88,26 @@ export default function App() {
     setCover(next >= 0 && next !== actorIndex ? next : null);
   };
 
-  const startGame = async (settings) => {
+  const leaveSeat = () => {
+    localStorage.removeItem(SEAT_KEY);
+    if (seat) localStorage.removeItem(`${INVITES_KEY}.${seat.gameId}`);
+    window.history.replaceState(null, '', window.location.pathname);
+    setSeat(null);
+  };
+
+  const startGame = async (settings, mode = 'hotseat') => {
     const created = await run(() => api.createGame(settings));
     if (!created) return;
     const players = created.players;
+    if (mode === 'phones') {
+      // The host plays seat 1 on this device and keeps the other links to hand out.
+      const host = { gameId: created.gameId, token: players[0].token };
+      localStorage.setItem(`${INVITES_KEY}.${created.gameId}`, JSON.stringify(players));
+      localStorage.setItem(SEAT_KEY, JSON.stringify(host));
+      window.history.replaceState(null, '', `${window.location.pathname}${joinHash(host.gameId, host.token)}`);
+      setSeat(host);
+      return;
+    }
     const started = await run(() => api.startHand(created.gameId, players[0].token));
     if (!started) return;
     const next = { gameId: created.gameId, players };
@@ -115,7 +151,7 @@ export default function App() {
 
   // Resuming a saved game after a reload: hand the device to whoever is up, without showing anyone's cards.
   useEffect(() => {
-    if (!session || view) return;
+    if (!session || view || seat) return;
     (async () => {
       try {
         const state = await api.state(session.gameId, session.players[0].token, 0);
@@ -132,6 +168,24 @@ export default function App() {
   }, []);
 
   let screen;
+  if (seat) {
+    return (
+      <ArtworkContext.Provider value={artwork}>
+        <main className="app">
+          <SeatApp
+            key={`${seat.gameId}:${seat.token}`}
+            gameId={seat.gameId}
+            token={seat.token}
+            invites={loadJson(`${INVITES_KEY}.${seat.gameId}`)}
+            onLeave={leaveSeat}
+          />
+          <button type="button" className="link new-game" onClick={leaveSeat}>
+            Leave game
+          </button>
+        </main>
+      </ArtworkContext.Provider>
+    );
+  }
   if (!session) {
     screen = <Setup onStart={startGame} busy={busy} error={error} />;
   } else if (!view) {

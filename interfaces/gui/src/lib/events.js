@@ -78,3 +78,17 @@ export function narrateAll(events, players) {
   }
   return lines;
 }
+
+/**
+ * Merges the events of a new state response into the narrated lines. A new hand starts a fresh list, and lines
+ * that were already shown (the same events arriving in two overlapping responses) are not added twice.
+ */
+export function nextLines(current, state, maxLines = 80) {
+  let log = state.log;
+  const handStart = log.map((e) => e.type).lastIndexOf('handStarted');
+  if (handStart >= 0) log = log.slice(handStart);
+  const base = handStart >= 0 ? [] : current;
+  const shown = base.length ? base[base.length - 1].seq : 0;
+  const fresh = narrateAll(log, state.players).filter((line) => line.seq > shown);
+  return [...base, ...fresh].slice(-maxLines);
+}

@@ -10,6 +10,7 @@ export default function Setup({ onStart, busy, error }) {
   const [variant, setVariant] = useState('holdem');
   const [names, setNames] = useState(['Player 1', 'Player 2', 'Player 3']);
   const [chips, setChips] = useState(1000);
+  const [mode, setMode] = useState('hotseat');
 
   const setName = (index, value) => setNames((current) => current.map((n, i) => (i === index ? value : n)));
   const canStart = names.length >= 2 && names.every((n) => n.trim().length > 0) && Number(chips) > 0;
@@ -19,7 +20,7 @@ export default function Setup({ onStart, busy, error }) {
       className="setup"
       onSubmit={(e) => {
         e.preventDefault();
-        if (canStart) onStart({ variant, names: names.map((n) => n.trim()), chips: Number(chips) });
+        if (canStart) onStart({ variant, names: names.map((n) => n.trim()), chips: Number(chips) }, mode);
       }}
     >
       <h1>Poker</h1>
@@ -53,15 +54,28 @@ export default function Setup({ onStart, busy, error }) {
           </button>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>Playing on</legend>
+        <label className={`choice ${mode === 'hotseat' ? 'on' : ''}`}>
+          <input type="radio" name="mode" checked={mode === 'hotseat'} onChange={() => setMode('hotseat')} />
+          <span>One shared device</span>
+          <small>Pass it around; the screen hides cards between turns</small>
+        </label>
+        <label className={`choice ${mode === 'phones' ? 'on' : ''}`}>
+          <input type="radio" name="mode" checked={mode === 'phones'} onChange={() => setMode('phones')} />
+          <span>Each player on their own phone</span>
+          <small>You get a personal link for every player</small>
+        </label>
+      </fieldset>
       <label className="field">
         Starting chips
         <input type="number" inputMode="numeric" min="1" value={chips} onChange={(e) => setChips(e.target.value)} />
       </label>
       {error && <div className="error" role="alert">{error}</div>}
       <button type="submit" className="btn primary big" disabled={busy || !canStart}>
-        {busy ? 'Starting…' : 'Deal'}
+        {busy ? 'Starting…' : mode === 'hotseat' ? 'Deal' : 'Create game'}
       </button>
-      <p className="hint">Hot-seat: pass the device between players when asked.</p>
+      <p className="hint">{mode === 'hotseat' ? 'Pass the device between players when asked.' : 'After dealing, send each player their link.'}</p>
     </form>
   );
 }

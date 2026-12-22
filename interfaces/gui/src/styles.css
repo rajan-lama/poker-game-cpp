@@ -93,3 +93,18 @@ legend { padding: 0 6px; color: var(--muted); }
 .card.selected { transform: translateY(-12px); outline: 3px solid var(--accent); }
 .hand .card { --card-w: min(64px, 17vw); }
 @media (min-width: 600px) { :root { --card-w: 70px; } .hand .card { --card-w: 76px; } }
+
+/* own-phone play */
+.seat-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px 10px; font-size: 0.95rem; }
+.conn { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; }
+.conn.ok { background: #1f6b3d; }
+.conn.bad { background: #8a3532; }
+.center.column { display: grid; gap: 12px; text-align: center; align-content: center; }
+.roster { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.roster li { padding: 4px 10px; border-radius: 999px; background: #ffffff1f; }
+.invites { border: 1px solid #ffffff2a; border-radius: 12px; padding: 12px; margin-bottom: 12px; background: #00000026; }
+.invites h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.invites ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.invites li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.invites .btn { flex: none; }
+.invites code { background: #00000055; padding: 1px 5px; border-radius: 4px; }

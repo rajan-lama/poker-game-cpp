@@ -191,6 +191,8 @@ The game engine must not depend on CLI or GUI implementations.
 | AddressSanitizer           | Memory error detection             |
 | UndefinedBehaviorSanitizer | Undefined behavior detection       |
 | Static analysis tools      | Code quality                       |
+| nlohmann/json, cpp-httplib | Web API server (header-only, fetched by CMake) |
+| React, Vite, Vitest        | Web client (`interfaces/gui`)      |
 
 C++20 is the confirmed standard (DECISIONS.md D-01).
 
@@ -278,44 +280,121 @@ Development will proceed incrementally.
 | 7     | CLI interface                | Complete |
 | 8     | Omaha                        | Complete |
 | 9     | Five-Card Draw               | Complete |
-| 10    | GUI interface                | Web client (React) working; mobile packaging open |
+| 10    | GUI interface                | Web client (React) working, shared device or one phone per player; mobile packaging open |
 | 11    | Advanced features and AI     | Future  |
 | 12    | Network multiplayer          | Future  |
 
 See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for detailed acceptance criteria.
 
-## 10. Build and Development
+## 10. Build, Run and Play
 
-The CMake foundation exists: core library, CLI stub, and a GoogleTest smoke test. GoogleTest is downloaded at configure time, so the first configure needs network access.
+This section is the complete guide, from a fresh checkout to playing. Everything runs on your own machine. The first configure and `npm install` need network access (they download GoogleTest, nlohmann/json, cpp-httplib and the React tooling).
 
 ### Prerequisites
 
-- A C++20-compatible compiler.
-- CMake.
-- Git.
-- GoogleTest for testing.
+| Tool | Needed for | Notes |
+| ---- | ---------- | ----- |
+| A C++20 compiler | everything | Tested with Apple Clang 21, GCC 15, and the GCC/Clang on GitHub's `ubuntu-latest`. |
+| CMake 3.21 or newer | build | Presets are used (`debug`, `release`). |
+| Git | getting the code | |
+| Node.js 18 or newer and npm | the web client only | CI uses Node 22. Not needed for the CLI or the C++ tests. |
 
-### Configure
+### Step 1: Get the code
+
+```bash
+git clone https://github.com/rajan-lama/poker-game-cpp.git
+cd poker-game-cpp
+```
+
+### Step 2: Build the C++ programs
 
 ```bash
 cmake --preset debug
-```
-
-### Build
-
-```bash
 cmake --build --preset debug
 ```
 
-### Run tests
+This builds the engine, the terminal game `build/debug/poker_cli`, the web server `build/debug/poker_web`, and the tests. Use `--preset release` instead for an optimised build in `build/release/`.
+
+### Step 3: Run the tests (recommended)
 
 ```bash
-ctest --preset debug
+ctest --preset debug                      # the C++ tests (engine, CLI, web API)
+cd interfaces/gui && npm install && npm test && cd ../..    # the React client's tests
 ```
+
+Every test should pass. A failure is a bug: please report the test name and output.
+
+### Step 4a: Play in the terminal
+
+```bash
+./build/debug/poker_cli                                   # 4 players, Texas Hold'em, No-Limit
+./build/debug/poker_cli --names Ann,Bob,Cy --seed 42     # named players, reproducible shuffles
+./build/debug/poker_cli --variant omaha --players 3      # Omaha (Pot-Limit by default)
+./build/debug/poker_cli --variant draw --players 3       # Five-Card Draw (Fixed-Limit)
+./build/debug/poker_cli --help                            # every option
+```
+
+It is hot-seat: before each turn the screen is cleared and the game asks you to pass the device to the next player. On your turn: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms `f x c b r a ? q`). In Five-Card Draw the draw turn uses `draw 1 3` (exchange the cards at those positions) or `stand`. Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles. `--no-clear` keeps the screen (for logs only; it gives up hot-seat privacy).
+
+### Step 4b: Play in the browser
+
+The browser game is a React app (`interfaces/gui`) served by `poker_web`, a C++ server that owns the engine and exposes it as a JSON API (DECISIONS.md D-24). The browser never applies poker rules; it shows the legal actions the server reports.
+
+**1. Build the web client once** (and again after changing anything in `interfaces/gui`):
+
+```bash
+cd interfaces/gui
+npm install
+npm run build
+npm run assets        # optional: copies the card artwork, see "Card artwork" below
+cd ../..
+```
+
+**2. Start the server:**
+
+```bash
+./build/debug/poker_web
+```
+
+It prints `Poker server on http://127.0.0.1:8080`. Leave this terminal open; press `Ctrl+C` to stop the server.
+
+**3. Open <http://127.0.0.1:8080> in a browser and choose how to play:**
+
+- **One shared device.** Pick the game, the number of players and their names, keep "One shared device", and press **Deal**. After every move a "Pass the device to ..." screen hides the cards until the next player taps it.
+- **Each player on their own phone.** Pick "Each player on their own phone" and press **Create game**. You get an **Invite players** list with one personal link per player. Send each player their link; it opens their seat, and the server only ever shows them their own cards. When everyone has joined, press **Deal first hand** on your screen. Screens update by themselves every second or two, and a phone's title shows "Your turn" when it is its player's move. For the links to work on other phones, see the next part.
+
+**Playing on other phones (same Wi-Fi).** Phones cannot reach `127.0.0.1`, which always means "this device". Start the server so it listens on your network, and open it from your computer using its network address:
+
+```bash
+./build/debug/poker_web --host 0.0.0.0
+ipconfig getifaddr en0        # macOS: prints your computer's address, for example 192.168.1.5
+hostname -I                   # Linux: the same
+```
+
+Open `http://192.168.1.5:8080` (use your own address) in the browser on the computer, create the game there, and send the links. If a phone cannot connect, check that it is on the same Wi-Fi and that your firewall allows the port (change it with `--port 9000`). There is no login besides the per-seat links, so only do this on a network you trust, and keep the links private.
+
+**Resuming.** Reloading the page keeps your seat. A game lives in the server's memory, so stopping the server ends all games.
+
+**Card artwork.** `assets-bk/` holds the artwork supplied by the project owner (`game/cards-svg/` has the 52 card faces, `game/card_back.png`, `game/table.svg`, dealer and blind markers). `npm run assets` copies the cards into `interfaces/gui/public/cards`, and the next `npm run build` includes them. Without them the client draws plain CSS cards, so everything works either way. The artwork comes from the owner's `texas-2026` project, which is marked `UNLICENSED`, so `assets-bk/` and the copied cards are git-ignored until the redistribution rights are confirmed. No image in this project was generated.
+
+**Developing the client** with live reload: run `./build/debug/poker_web` in one terminal and `cd interfaces/gui && npm run dev` in another, then open <http://localhost:5173> (it forwards `/api` to the server on port 8080).
+
+### Troubleshooting
+
+| Problem | Fix |
+| ------- | --- |
+| `poker_web` says "No built client" | Run `npm install && npm run build` in `interfaces/gui`, then start the server again. |
+| `Could not listen on 127.0.0.1:8080` | Another program uses the port. Use `--port 9000` and open that port instead. |
+| The page says it cannot reach the server | The server is not running. Start `./build/debug/poker_web`. |
+| "This seat is not valid for the game any more" | The server was restarted, so the game is gone. Create a new game. |
+| Other phones cannot open the link | See "Playing on other phones": use `--host 0.0.0.0` and your computer's network address, not `127.0.0.1`. |
+| Cards look like plain text cards | Optional artwork is missing: `npm run assets`, then `npm run build`. |
+| `npm install` prints "install-scripts ... blocked" | Expected and safe to ignore; the build and tests work without those scripts. |
+| First `cmake --preset debug` fails to download | It needs network access for GoogleTest, nlohmann/json and cpp-httplib. |
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` builds and tests every push to `main` and every pull request on Linux (GCC and Clang, debug and release), macOS, and an AddressSanitizer/UBSan build on Linux. To run the same checks locally:
+`.github/workflows/ci.yml` builds and tests every push to `main` and every pull request: Linux (GCC and Clang, debug and release), macOS, an AddressSanitizer/UBSan build on Linux, and the React client (install, test, build). To run the same C++ checks locally:
 
 ```bash
 cmake --preset release && cmake --build --preset release && ctest --preset release
@@ -324,43 +403,11 @@ cmake -S . -B build/asan -DPOKER_ENABLE_SANITIZERS=ON && cmake --build build/asa
 
 `.clang-format` and `.editorconfig` describe the code style (Allman braces, 4 spaces). Formatting is not enforced by CI.
 
-### Run the CLI
-
-The CLI target is `poker_cli` (built to `build/debug/poker_cli`). It plays hot-seat poker for 2 to 9 players on one machine:
-
-```bash
-./build/debug/poker_cli                                   # 4 players, Texas Hold'em, No-Limit
-./build/debug/poker_cli --names Ann,Bob,Cy --seed 42     # named players, reproducible shuffles
-./build/debug/poker_cli --variant omaha --structure potlimit --players 3
-./build/debug/poker_cli --help                            # every option
-```
-
-Before each turn the screen is cleared and the game asks you to pass the device to the next player, so nobody sees another player's cards. On your turn the screen shows the table, your cards, and what you may do. Commands: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms: `f x c b r a ? q`). In Five-Card Draw (`--variant draw`) the draw turn uses `draw 1 3` (exchange the cards at those positions) or `stand`. Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles.
-
 ## 11. Core Engineering Principles
 
 ### Correctness before features
 
 Poker rules must be implemented and tested accurately before adding additional variants.
-
-### Run the web client
-
-The web client is a React app (`interfaces/gui`, built with Vite) that talks to `poker_web`, a C++ server that owns the engine and exposes it as a JSON API (DECISIONS.md D-24). The browser never applies poker rules; it shows the legal actions the server reports.
-
-```bash
-cmake --preset debug && cmake --build --preset debug      # builds poker_web (fetches nlohmann/json and cpp-httplib)
-cd interfaces/gui && npm install && npm run build         # builds the React client into interfaces/gui/dist
-npm run assets                                            # optional: copy card artwork from assets-bk (see below)
-cd ../.. && ./build/debug/poker_web                       # then open http://127.0.0.1:8080
-```
-
-Hot-seat works as in the CLI: after every move a "pass the device" screen hides the cards until the next player taps it. For development run `./build/debug/poker_web` and `npm run dev` (port 5173, proxies `/api` to the server). The server listens on `127.0.0.1` only; `--host 0.0.0.0` exposes it to your network (there is no login beyond the per-seat tokens, so use it on trusted networks). The client has unit tests (`npm test`).
-
-Each seat receives an unguessable token when the game is created, and every API call carries it, so the server returns only that seat's private cards. This is the groundwork for one phone per player. A mobile app can wrap the same client (PWA or Capacitor) later.
-
-### Image assets
-
-`assets-bk/` holds the artwork for the future GUI (`game/cards-svg/` has the 52 card faces, `game/card_back.png`, `game/table.svg`, dealer and blind markers). The text CLI does not use it; the web client uses it through `npm run assets` (copies it to `interfaces/gui/public/cards`, also git-ignored) and falls back to CSS-drawn cards without it. It was supplied by the project owner from their `texas-2026` project, which is marked `UNLICENSED`, so the folder is git-ignored until the redistribution rights are confirmed. No image in this project was generated.
 
 ### One engine, multiple variants
 

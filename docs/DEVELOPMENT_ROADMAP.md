@@ -537,7 +537,7 @@ Playable Five-Card Draw.
 
 **Objective:** Introduce a graphical presentation layer.
 
-**Status:** First version done. Technology chosen: a React web client (DECISIONS.md D-24). `interfaces/web/` holds `WebApi` (JSON adapter, per-seat tokens, no rules, 16 unit tests) and the `poker_web` server; `interfaces/gui/` holds the React app (setup, hot-seat cover screen, table, betting controls built from `legalActions`, draw selection, event log, resume after reload, optional card artwork, 10 unit tests). Verified end to end in headless Chrome (deal, raise through the UI, settle, reload, second hand, Five-Card Draw exchange). Open: one-device-per-player play (needs polling or WebSocket pushes, F-02), PWA/Capacitor packaging, animations.
+**Status:** First version done. Technology chosen: a React web client (DECISIONS.md D-24). `interfaces/web/` holds `WebApi` (JSON adapter, per-seat tokens, no rules, 16 unit tests) and the `poker_web` server; `interfaces/gui/` holds the React app (setup, hot-seat cover screen, table, betting controls built from `legalActions`, draw selection, event log, resume after reload, optional card artwork, 10 unit tests). Verified end to end in headless Chrome (deal, raise through the UI, settle, reload, second hand, Five-Card Draw exchange). One phone per player works by polling: each seat opens a personal link (token in the URL fragment), polls the `since` cursor every 1.5 s (5 s when the tab is hidden), ignores stale replies, shows the tab title "Your turn", and tolerates two players pressing deal at once; verified with three isolated browser contexts. Open: WebSocket pushes instead of polling (F-02), PWA/Capacitor packaging, animations.
 
 ### Tasks
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardDescription, cardImageFile, isRed, parseCard, rankLabel } from './cards.js';
 import { clampAmount, wagerOption } from './amounts.js';
-import { narrate, narrateAll, phaseTitle } from './events.js';
+import { narrate, narrateAll, nextLines, phaseTitle } from './events.js';
 import { errorMessage } from './messages.js';
 
 const players = [{ id: 1, name: 'Ann' }, { id: 2, name: 'Bob' }];
@@ -80,5 +80,54 @@ describe('messages', () => {
   it('has a friendly text for known codes and a fallback for the rest', () => {
     expect(errorMessage('cannotCheck')).toMatch(/cannot check/i);
     expect(errorMessage('somethingNew')).toMatch(/try again/i);
+  });
+});
+
+describe('nextLines', () => {
+  const state = (log) => ({ players, log });
+  const acted = (seq, player) => ({ seq, type: 'playerActed', player, action: { type: 'check' }, allIn: false });
+
+  it('appends new lines in order', () => {
+    const first = nextLines([], state([acted(1, 1)]));
+    const second = nextLines(first, state([acted(2, 2)]));
+    expect(second.map((l) => l.text)).toEqual(['Ann checks.', 'Bob checks.']);
+  });
+  it('never shows the same event twice when responses overlap', () => {
+    const first = nextLines([], state([acted(1, 1), acted(2, 2)]));
+    const again = nextLines(first, state([acted(2, 2), acted(3, 1)]));
+    expect(again.map((l) => l.seq)).toEqual([1, 2, 3]);
+  });
+  it('starts a fresh list when a hand starts and drops the previous hand tail in the same batch', () => {
+    const old = nextLines([], state([acted(1, 1)]));
+    const fresh = nextLines(old, state([acted(2, 2), { seq: 3, type: 'handStarted', hand: 2, dealer: 2 }, acted(4, 1)]));
+    expect(fresh.map((l) => l.seq)).toEqual([3, 4]);
+  });
+  it('keeps only the most recent lines', () => {
+    const many = Array.from({ length: 100 }, (_, i) => acted(i + 1, 1));
+    expect(nextLines([], state(many), 10)).toHaveLength(10);
+  });
+});
+
+import { isLocalHost, joinHash, joinLink, parseJoinHash, pollDelay } from './seat.js';
+
+describe('seat links', () => {
+  it('round-trips a join hash and rejects anything else', () => {
+    const hash = joinHash('ab12', 'cd34');
+    expect(hash).toBe('#/join/ab12/cd34');
+    expect(parseJoinHash(hash)).toEqual({ gameId: 'ab12', token: 'cd34' });
+    for (const bad of ['', '#', '#/join/ab12', '#/join//cd', '#/join/zz/cd', '#/join/ab12/cd34/extra', null, undefined]) {
+      expect(parseJoinHash(bad)).toBeNull();
+    }
+  });
+  it('builds absolute links for sharing', () => {
+    expect(joinLink('http://192.168.1.5:8080', '/', 'ab', 'cd')).toBe('http://192.168.1.5:8080/#/join/ab/cd');
+  });
+  it('recognises hosts that other devices cannot reach', () => {
+    expect(isLocalHost('localhost')).toBe(true);
+    expect(isLocalHost('127.0.0.1')).toBe(true);
+    expect(isLocalHost('192.168.1.5')).toBe(false);
+  });
+  it('polls less often when the tab is hidden', () => {
+    expect(pollDelay(false)).toBeLessThan(pollDelay(true));
   });
 });
