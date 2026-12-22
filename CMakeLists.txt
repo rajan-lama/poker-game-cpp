@@ -87,6 +87,7 @@ add_library(poker_core
     src/domain/Player.cpp
     src/engine/CardDealer.cpp
     src/engine/DealerManager.cpp
+    src/engine/GameEngine.cpp
     src/engine/PhaseTransitions.cpp
     src/engine/SeatOrder.cpp
     src/engine/TurnManager.cpp
@@ -154,6 +155,7 @@ if(POKER_BUILD_TESTS)
         tests/unit/domain/PlayerTests.cpp
         tests/unit/engine/CardDealerTests.cpp
         tests/unit/engine/DealerManagerTests.cpp
+        tests/unit/engine/GameEngineTests.cpp
         tests/unit/engine/PhaseTransitionsTests.cpp
         tests/unit/engine/SeatOrderTests.cpp
         tests/unit/engine/TurnManagerTests.cpp
@@ -161,6 +163,7 @@ if(POKER_BUILD_TESTS)
         tests/unit/evaluation/HandEvaluatorExhaustiveTests.cpp
         tests/unit/evaluation/HandEvaluatorInvariantTests.cpp
         tests/unit/evaluation/HandEvaluatorTests.cpp
+        tests/simulation/EngineSimulationTests.cpp
     )
 
     target_link_libraries(poker_tests

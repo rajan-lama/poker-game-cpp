@@ -350,6 +350,10 @@ When more than five cards are available:
 - The returned five cards must belong to the available cards.
 - Duplicate card usage must be impossible.
 
+## 5.5a Engine Lifecycle Simulation
+
+`tests/simulation/EngineSimulationTests.cpp` plays 400 seeded games (2–9 players, Hold'em and Omaha, four hands each) with random folds and phase advances. After every step it checks: chip conservation, no duplicate card across hole cards and board, board size for the phase, only an active player is asked to act, hole cards never appear in the public view before showdown, and every reported phase change is a valid transition. Seeds are included in failure messages.
+
 ## 5.6 Exhaustive Count Verification
 
 The evaluator classifies all 2,598,960 five-card hands, and the totals must equal the exact combinatorial counts: 1,302,540 high card, 1,098,240 one pair, 123,552 two pair, 54,912 three of a kind, 10,200 straight, 5,108 flush, 3,744 full house, 624 four of a kind, and 40 straight flushes (of which 4 are royal flushes). These numbers come from combinatorics, not from the implementation, so the test is an independent oracle (`HandEvaluatorExhaustiveTests.cpp`).

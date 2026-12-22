@@ -364,7 +364,7 @@ This value object represents the result of evaluating a poker hand.
 - getActionType.
 - getAmount.
 
-PlayerAction should be an immutable request object. It is a plain value type (a struct or a `std::variant` of Fold, Check, Call, Bet, Raise, and AllIn alternatives); there is no command class hierarchy (DECISIONS.md D-15). The Five-Card Draw variant adds a discard-selection action.
+PlayerAction should be an immutable request object. `Raise` carries `raiseTo`, the **total** bet level, never an increment. It is a plain value type (a struct or a `std::variant` of Fold, Check, Call, Bet, Raise, and AllIn alternatives); there is no command class hierarchy (DECISIONS.md D-15). The Five-Card Draw variant adds a discard-selection action.
 
 ## 4.2 BettingResult
 
@@ -399,29 +399,37 @@ The action flow should be:
 
 **Responsibility:** Coordinate the complete poker game.
 
-### Attributes
+### Implemented state (Phase 3)
 
-| Attribute      | Type                  |
-| -------------- | --------------------- |
-| gameState      | GameState             |
-| rules          | IGameRules dependency |
-| dealerManager  | DealerManager         |
-| bettingEngine  | BettingEngine         |
-| potManager     | PotManager            |
-| turnManager    | TurnManager           |
-| handEvaluator  | HandEvaluator         |
-| eventLog       | Events produced by the last operation |
+| Attribute       | Type                                  |
+| --------------- | ------------------------------------- |
+| config          | GameConfig                            |
+| players         | Players in seat order                 |
+| random          | Injected IRandomProvider (owned)      |
+| dealerManager   | DealerManager                         |
+| deck, community | Deck and the community Hand           |
+| phase           | GamePhase                             |
+| positions       | Dealer and blind seats of the hand    |
+
+Later phases add the `BettingEngine`, `PotManager`, and the variant rules (`IGameRules`).
 
 ### Public Methods
 
-| Method         | Responsibility                    |
-| -------------- | --------------------------------- |
-| initializeGame | Initialize game configuration     |
-| startHand      | Start a new hand                  |
-| processAction  | Process player action; returns a Result with the produced events |
-| advancePhase   | Progress to the next game phase   |
-| completeHand   | Finalize current hand             |
-| getGameState   | Return permitted game information |
+| Method                | Responsibility                                                              |
+| --------------------- | --------------------------------------------------------------------------- |
+| `create`              | Validate the configuration and players; seat players clockwise              |
+| `startHand`           | Place or move the button, shuffle, deal hole cards, open the first betting phase |
+| `processAction`       | Validate and apply a player action (Fold only until Phase 4)                |
+| `advancePhase`        | Move to the next phase, dealing community cards (see scope note)            |
+| `publicView`          | Public view with no private cards                                           |
+| `playerView`          | Public view plus the viewer's own hole cards                                |
+| `phase`, `handNumber`, `currentPlayer`, `isSessionOver` | Read-only queries              |
+
+Every operation returns `Result<Events, EngineError>`: on success the events it produced, on failure no state change.
+
+### Scope note (Phase 3)
+
+The engine does not move chips yet. Blinds and antes are not collected, there is no betting, and pots are not settled; these need the BettingEngine and PotManager ledger (Phases 4 and 5, D-16). Dealer and blind **positions** are determined and reported. Five-Card Draw is rejected at creation until Phase 9. Until the BettingEngine decides when a round ends, the caller advances a hand with `advancePhase()`; it becomes internal once betting drives progression.
 
 ### Design Decisions
 
@@ -432,43 +440,22 @@ It must not:
 - Implement hand-ranking algorithms.
 - Implement every betting calculation.
 - Directly render the CLI.
-- Contain variant-specific dealing algorithms.
+- Contain variant-specific dealing algorithms (dealing counts come from `VariantLayout` until Phase 6 moves them into the variant rules).
 
 ## 5.2 GameState
 
 **Responsibility:** Maintain the current game information.
 
-### Attributes
+In Phase 3 the authoritative state is private to `GameEngine` (players, deck, community cards, phase, positions, current seat). It is extracted into a separate `GameState` class when betting and pot state make the engine too large. Nothing outside the engine can read or change it. The outside world sees two read-only snapshots:
 
-- Game identifier.
-- Selected variant.
-- Current phase.
-- Player collection.
-- Community cards.
-- Current player identifier.
-- Current hand number.
-- Current betting-round information.
-- Pot information.
-
-### Public Methods
-
-- getCurrentPhase.
-- getPlayers.
-- getCommunityCards.
-- getCurrentPlayer.
-- getCurrentHandNumber.
-
-State modifications must be controlled by the engine.
-
-### Important Design Decision
-
-GameState should distinguish between:
-
-- Internal authoritative state.
-- Public game state.
-- Player-specific game state.
+- `PublicGameView`: hand number, phase, community cards, each player's name, chips, statuses, card **count**, blind/dealer markers, and the current player. It contains no private cards. Hole cards appear only as `revealedCards` for players still in the hand after a showdown (D-09); they are never revealed when a hand ends because everyone else folded.
+- `PlayerGameView`: the public view plus the requesting player's own hole cards.
 
 The full internal state must never be sent directly to a player-facing interface.
+
+### Events
+
+Each operation returns the events it produced (`GameEvent`). An event is either public or addressed to one player. `PrivateCardsDealt` carries hole cards and is addressed to their owner only. `ShowdownStarted` is public because showdown reveals remaining hands.
 
 ## 5.3 GameController (retired)
 
@@ -478,28 +465,22 @@ The former `GameController` is retired (DECISIONS.md D-15). Turn dispatch is han
 
 **Responsibility:** Determine the order of player actions.
 
-### Attributes
+`TurnManager` is stateless: it works on a `SeatMask` of the seats that can currently act (seated, not folded, not all-in), so folded and all-in players are never chosen.
 
-- Dealer position.
-- Current player position.
-- Player order.
-- Betting-round action status.
+### Methods (all static)
 
-### Methods
-
-- determineFirstPlayer.
-- getNextEligiblePlayer.
-- setDealerPosition.
-- rotateDealer.
-- isBettingRoundComplete.
-- resetTurnState.
+- `firstToActPreFlop(canAct, positions)`: the first able seat after the big blind. Heads-up this is the dealer (small blind).
+- `firstToActPostFlop(canAct, dealer)`: the first able seat after the dealer. Heads-up this is the big blind, so the dealer acts last.
+- `nextToAct(canAct, current)`: the next able seat after `current`.
 
 ### Rules
 
 - Skip folded players.
 - Skip players who are all-in.
-- Do not skip active players who owe a response.
+- Do not skip active players who owe a response (the BettingEngine decides who still owes a response).
 - Respect heads-up betting order.
+
+Whether a betting round is **complete** depends on bets and is decided by the BettingEngine, not by TurnManager. Dealer rotation belongs to DealerManager.
 
 ## 5.5 BettingEngine
 
@@ -686,46 +667,35 @@ Responsibilities:
 
 ## 8.1 DealerManager
 
-**Responsibility:** Manage dealer and blind positions.
+**Responsibility:** Manage the dealer button and blind positions.
 
-### Attributes
-
-- Dealer position.
-- Small blind position.
-- Big blind position.
-- Player order.
+Pure position logic over a `SeatMask` of participating seats; it knows nothing about cards or chips.
 
 ### Methods
 
-- assignDealer.
-- rotateDealer.
-- determineSmallBlind.
-- determineBigBlind.
-- determineFirstActor.
-- validatePositions.
+- `assignDealer(participating, startingSeat)`: place the first button on `startingSeat`, or the next participating seat.
+- `rotateDealer(participating)`: move the button to the next participating seat (moving button, D-07), even if the previous holder was eliminated.
+- `blindPositions(participating)`: dealer, small blind, big blind. With exactly two participants the dealer is the small blind (D-17); otherwise the small blind is the next participant after the dealer and the big blind the next after that.
+- `dealer()`: the current button seat, if assigned.
+
+Errors (`PositionError`): `NotEnoughPlayers`, `InvalidSeat`, `NoDealerAssigned`.
 
 ## 8.2 CardDealer
 
-**Responsibility:** Distribute cards according to variant requirements.
+**Responsibility:** Distribute cards from a deck into hands.
 
-### Attributes
+### Methods (all static)
 
-- Deck dependency.
-- Game rules dependency.
+- `dealPrivateCards(deck, hands, cardsPerPlayer)`: one card at a time around the given order (left of the dealer, ending with the dealer).
+- `dealCommunityCards(deck, community, count)`: burns one card, then deals `count` cards. Burned cards are never exposed.
 
-### Methods
-
-- dealPrivateCards.
-- dealCommunityCards.
-- burnCard.
-- distributeReplacementCards.
-- resetDealingState.
+Each operation checks that it can complete before dealing, so a failed call leaves the deck and hands unchanged (`DeckExhausted`, `HandFull`, `InvalidArgument`). Replacement dealing for Five-Card Draw is added in Phase 9.
 
 ### Design Decisions
 
 CardDealer must not decide which player wins.
 
-It follows the dealing instructions supplied by the selected variant rules.
+It works on `Hand&` references supplied by the engine and so needs no access to Player internals. How many cards each variant deals comes from `VariantLayout` until the variant rules exist.
 
 ---
 

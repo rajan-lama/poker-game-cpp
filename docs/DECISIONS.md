@@ -32,6 +32,9 @@ This file replaces the open-decision registers in the archived
 | D-16  | Chip accounting source of truth | Per-hand contributions live **only** in the engine's betting/pot ledger. `Player` holds stack, hand status and cards, and exposes no public mutators.                      | CLASS_DESIGN §2.4                     |
 | D-17  | Heads-up and blinds       | Heads-up: button posts the small blind and acts first pre-flop, last post-flop. The big blind gets the option to raise when only called. A player short of a blind posts all they have (all-in). | GAME_RULES §7                         |
 
+| D-18  | Raise amount semantics    | `Raise` carries `raiseTo`, the total bet level for the round, never the increment. `Bet` carries the bet size.                                                                  | CLASS_DESIGN §4.1                     |
+| D-19  | Initial button seat       | The first button goes to `GameConfig::dealerStartingSeat` (default: first registered player), or the next playing seat. Later hands use the moving button (D-07).               | GAME_RULES §7.1                       |
+
 ## 2. Deferred Decisions
 
 | ID   | Decision                    | Blocking milestone  |

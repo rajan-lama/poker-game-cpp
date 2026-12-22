@@ -65,6 +65,10 @@ namespace poker::domain
 
         std::optional<std::uint64_t> randomSeed;  ///< Recorded for reproducible games.
 
+        /// Seat (registration order, from 0) that receives the first dealer button.
+        /// If that seat cannot play, the next playing seat gets it.
+        std::size_t dealerStartingSeat = 0;
+
         /// Defaults for a variant, using its default betting structure (DECISIONS.md D-03).
         [[nodiscard]] static GameConfig defaultsFor(GameVariant variant);
 

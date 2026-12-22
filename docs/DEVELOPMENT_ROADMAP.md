@@ -210,21 +210,23 @@ A reliable standalone poker hand evaluator.
 
 **Objective:** Implement the shared poker game lifecycle.
 
+**Status:** Complete, with this scope: Texas Hold'em and Omaha lifecycles (Five-Card Draw is rejected until Phase 9). Fold is the only supported action; the other actions are rejected as unsupported until the BettingEngine (Phase 4). No chips move: blinds, antes, and settlement come with Phases 4 and 5. `advancePhase()` is public only until betting completion can drive progression; Phase 4 makes it internal.
 ### Components
 
 - GameEngine
-- GameState
+- GameState (private engine state plus public and player views)
 - TurnManager
 - DealerManager
 - CardDealer
 - PlayerAction
+- GameEvent
 
 ### Tasks
 
 - Initialize a game.
 - Register players.
 - Select dealer.
-- Manage blinds and antes.
+- Determine dealer and blind positions. Collecting blind and ante chips moves to Phase 4/5, because chips are tracked only by the betting/pot ledger (D-16).
 - Distribute cards.
 - Track game phases.
 - Manage player turns.
