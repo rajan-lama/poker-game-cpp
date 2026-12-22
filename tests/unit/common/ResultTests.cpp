@@ -63,3 +63,20 @@ TEST(ResultTest, ValueCanBeMovedOut)
 
     EXPECT_EQ(moved, "hello");
 }
+
+TEST(ResultVoidTest, SuccessHasNoError)
+{
+    const auto result = Result<void, std::string>::success();
+
+    EXPECT_TRUE(result.hasValue());
+    EXPECT_TRUE(static_cast<bool>(result));
+    EXPECT_THROW((void)result.error(), std::logic_error);
+}
+
+TEST(ResultVoidTest, FailureCarriesError)
+{
+    const auto result = Result<void, std::string>::failure("nope");
+
+    EXPECT_FALSE(result.hasValue());
+    EXPECT_EQ(result.error(), "nope");
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -76,5 +77,32 @@ namespace poker::common
         }
 
         std::variant<T, E> data_;
+    };
+
+    /// Specialization for operations that succeed without producing a value.
+    template <typename E>
+    class Result<void, E>
+    {
+    public:
+        [[nodiscard]] static Result success() { return Result(); }
+        [[nodiscard]] static Result failure(E error) { return Result(std::move(error)); }
+
+        [[nodiscard]] bool hasValue() const noexcept { return !error_.has_value(); }
+        [[nodiscard]] explicit operator bool() const noexcept { return hasValue(); }
+
+        [[nodiscard]] const E& error() const&
+        {
+            if (hasValue())
+            {
+                throw std::logic_error("Result::error() called on a successful result");
+            }
+            return *error_;
+        }
+
+    private:
+        Result() = default;
+        explicit Result(E error) : error_(std::move(error)) {}
+
+        std::optional<E> error_;
     };
 }

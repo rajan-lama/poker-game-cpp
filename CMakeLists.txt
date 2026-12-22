@@ -80,7 +80,11 @@ endfunction()
 add_library(poker_core
     src/common/SeededRandomProvider.cpp
     src/domain/Card.cpp
+    src/domain/ChipAmount.cpp
     src/domain/Deck.cpp
+    src/domain/GameConfig.cpp
+    src/domain/Hand.cpp
+    src/domain/Player.cpp
 )
 
 add_library(Poker::Core ALIAS poker_core)
@@ -135,7 +139,11 @@ if(POKER_BUILD_TESTS)
         tests/unit/common/ResultTests.cpp
         tests/unit/common/SeededRandomProviderTests.cpp
         tests/unit/domain/CardTests.cpp
+        tests/unit/domain/ChipAmountTests.cpp
         tests/unit/domain/DeckTests.cpp
+        tests/unit/domain/GameConfigTests.cpp
+        tests/unit/domain/HandTests.cpp
+        tests/unit/domain/PlayerTests.cpp
     )
 
     target_link_libraries(poker_tests
@@ -143,6 +151,8 @@ if(POKER_BUILD_TESTS)
             Poker::Core
             GTest::gtest_main
     )
+
+    target_include_directories(poker_tests PRIVATE tests/fixtures)
 
     poker_enable_warnings(poker_tests)
     poker_enable_sanitizers(poker_tests)

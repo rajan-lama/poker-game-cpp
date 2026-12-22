@@ -197,7 +197,7 @@ That responsibility belongs to HandEvaluator.
 
 ### State Changes
 
-Player exposes no public mutators (DECISIONS.md D-16). Chip, status, and card changes are made only by engine components (GameEngine, BettingEngine, PotManager), through `friend` declarations or a narrow access type.
+Player exposes no public mutators (DECISIONS.md D-16). Its mutators (`debitChips`, `creditChips`, `setHandStatus`, `setSeatStatus`, `resetForNewHand`, and access to the mutable hand) are private. `GameEngine`, `BettingEngine` and `PotManager` are named as friends through forward declarations only. Player enforces the invariants itself: only a seated, Active player may commit chips, never more than the balance, and Folded/AllIn cannot return to Active within a hand. Unit tests use a test-only accessor (`tests/fixtures/PlayerTestAccess.hpp`). Chip, status, and card changes are made only by engine components (GameEngine, BettingEngine, PotManager), through `friend` declarations or a narrow access type.
 
 Per-hand contributions (current bet, total contribution) are tracked only by the BettingEngine and PotManager ledger, never on Player.
 
@@ -310,7 +310,7 @@ ChipAmount should be represented using an integer-based numeric type.
 
 Floating-point values should not be used for chip accounting.
 
-Use a strong type wrapping `std::int64_t`.
+`ChipAmount` is a non-negative strong type wrapping `std::int64_t`. The smallest denomination is 1 chip; the maximum is the `int64_t` maximum. The constructor throws on a negative value (programmer error); `tryCreate` returns a `Result` for user-supplied values. `tryAdd` reports `Overflow` and `trySubtract` reports `Insufficient`, so a balance can never go negative or wrap.
 
 The system must define:
 
@@ -318,6 +318,10 @@ The system must define:
 - Maximum supported chip amount.
 - Overflow validation.
 - Valid chip transfers.
+
+## 3.10a GameConfig
+
+`GameConfig` (domain layer) holds the settings listed in GAME_RULES.md §11: variant, betting structure, player limits, starting chips, blinds, ante, Fixed-Limit parameters, draw limit, and an optional recorded random seed. `GameConfig::defaultsFor(variant)` applies the default betting structure (D-03). `validate()` returns the first violated rule as a `ConfigError` and must be called before a hand starts. `PlayerId` is a small strong type (`poker/domain/PlayerId.hpp`); uniqueness is enforced at player registration.
 
 ## 3.11 HandEvaluationResult
 

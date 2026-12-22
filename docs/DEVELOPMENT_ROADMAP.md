@@ -106,7 +106,7 @@ The initial implementation should avoid unnecessary external dependencies.
 
 **Objective:** Implement fundamental poker entities.
 
-**Status:** In progress. Done and tested: `Result<T, E>`, `IRandomProvider`/`SeededRandomProvider`, `Suit`/`Rank`/`Card`, `Deck` (including `Deck::stacked`). Remaining: `Hand`, `ChipAmount`, `HandStatus`/`SeatStatus`, `Player`, game configuration.
+**Status:** Complete. Implemented and unit-tested (also under ASan/UBSan): `Result<T, E>` (including `void`), `IRandomProvider`/`SeededRandomProvider`, `Suit`/`Rank`/`Card`, `Deck` (including `Deck::stacked`), `ChipAmount`, `Hand`, `PlayerId`, `HandStatus`/`SeatStatus`, `Player`, `GameConfig`.
 
 ### Components
 

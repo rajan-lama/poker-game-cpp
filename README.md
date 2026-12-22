@@ -269,7 +269,7 @@ Development will proceed incrementally.
 | Phase | Milestone                    | Status  |
 | ----- | ---------------------------- | ------- |
 | 0     | Project foundation           | In progress |
-| 1     | Domain layer                 | Planned |
+| 1     | Domain layer                 | Complete |
 | 2     | Hand evaluation              | Planned |
 | 3     | Game state and orchestration | Planned |
 | 4     | Betting engine               | Planned |
