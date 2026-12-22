@@ -199,7 +199,7 @@ Operations:
 
 Dependencies:
 - Card.
-- Random provider.
+- Random provider (passed to `shuffle`, not stored).
 
 A deck must not know about players or betting.
 

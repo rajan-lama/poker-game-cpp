@@ -78,7 +78,9 @@ endfunction()
 # --------------------------------------------------
 
 add_library(poker_core
-    src/common/library.cpp
+    src/common/SeededRandomProvider.cpp
+    src/domain/Card.cpp
+    src/domain/Deck.cpp
 )
 
 add_library(Poker::Core ALIAS poker_core)
@@ -130,6 +132,10 @@ if(POKER_BUILD_TESTS)
 
     add_executable(poker_tests
         tests/unit/common/core_smoke_test.cpp
+        tests/unit/common/ResultTests.cpp
+        tests/unit/common/SeededRandomProviderTests.cpp
+        tests/unit/domain/CardTests.cpp
+        tests/unit/domain/DeckTests.cpp
     )
 
     target_link_libraries(poker_tests

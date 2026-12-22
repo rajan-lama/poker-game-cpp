@@ -72,7 +72,7 @@ The initial implementation should avoid unnecessary external dependencies.
 
 **Objective:** Establish the repository and development environment.
 
-**Status:** In progress. Done: git repository, CMake project and presets (`debug`, `release`), core library target, CLI stub, GoogleTest smoke test (builds and passes on macOS, Apple clang). Remaining: CI pipeline, formatting configuration, sanitizer run.
+**Status:** In progress. Done: git repository, CMake project and presets (`debug`, `release`), core library target, CLI stub, GoogleTest smoke test (builds and passes on macOS, Apple clang). Sanitizer build (`-DPOKER_ENABLE_SANITIZERS=ON`) verified. Remaining: CI pipeline, formatting configuration.
 
 ### Tasks
 
@@ -106,6 +106,8 @@ The initial implementation should avoid unnecessary external dependencies.
 
 **Objective:** Implement fundamental poker entities.
 
+**Status:** In progress. Done and tested: `Result<T, E>`, `IRandomProvider`/`SeededRandomProvider`, `Suit`/`Rank`/`Card`, `Deck` (including `Deck::stacked`). Remaining: `Hand`, `ChipAmount`, `HandStatus`/`SeatStatus`, `Player`, game configuration.
+
 ### Components
 
 1. Suit
@@ -117,7 +119,7 @@ The initial implementation should avoid unnecessary external dependencies.
 7. ChipAmount
 8. HandStatus and SeatStatus
 9. Result<T, E>
-10. IRandomProvider (seeded and stacked-deck implementations)
+10. IRandomProvider and SeededRandomProvider (stacked decks via `Deck::stacked`)
 11. Game configuration
 
 ### Development Order

@@ -103,14 +103,14 @@ The domain layer contains objects that represent the fundamental concepts of pok
 | -------------- | -------------------------- | ------- |
 | cards          | Fixed-size card collection | Private |
 | nextCardIndex  | Integer                    | Private |
-| randomProvider | IRandomProvider dependency | Private |
 
 ### Public Methods
 
 | Method         | Responsibility                       |
 | -------------- | ------------------------------------ |
 | initialize     | Create a complete deck               |
-| shuffle        | Randomize card order                 |
+| shuffle        | Randomize undealt cards using an injected IRandomProvider (Fisher–Yates) |
+| stacked        | Static factory: build a deck with given cards on top (tests, scenarios) |
 | drawCard       | Return the next available card       |
 | remainingCards | Return the number of available cards |
 | reset          | Restore a complete deck              |
@@ -841,8 +841,9 @@ Responsibilities:
 
 ### Methods
 
-- shuffle.
-- initializeSeed.
+- nextBelow(bound): a uniformly distributed value in [0, bound).
+
+The interface is deliberately generic and independent of domain types. `Deck` implements the shuffle on top of it and receives the provider as an argument to `shuffle`, so it holds no reference that could outlive the provider.
 
 ### Implementations
 
@@ -853,9 +854,10 @@ Production:
 Testing:
 
 - Deterministic random-number provider.
-- Stacked-deck provider that returns a predefined card order.
 
-Shuffling uses an in-project Fisher–Yates algorithm so that a recorded seed reproduces the same deal on any standard library (DECISIONS.md D-14).
+Predetermined card orders for tests are built with `Deck::stacked(cards)`, not with a provider.
+
+Shuffling uses an in-project Fisher–Yates algorithm, and `SeededRandomProvider` uses `std::mt19937_64` with its own rejection sampling, so a recorded seed reproduces the same deal on any standard library (DECISIONS.md D-14).
 
 The deck must not depend directly on a particular random-number implementation.
 
