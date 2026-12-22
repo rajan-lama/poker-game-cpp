@@ -261,6 +261,8 @@ A basic game lifecycle without variant-specific betting or settlement complexity
 
 **Objective:** Implement poker betting rules independently of presentation.
 
+**Status:** Complete as a standalone component (No-Limit, Pot-Limit, Fixed-Limit, antes, blinds, short all-ins and reopening, `legalActions`). Integration into `GameEngine` is deferred to Phase 5, together with the PotManager, so that chips are never taken from stacks without a settlement. `BettingRound`, `BettingAction` and `BettingResult` from the original component list are covered by `ActionKind`, `ActionOutcome` and `ActionError`.
+
 ### Components
 
 - BettingEngine

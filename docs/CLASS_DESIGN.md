@@ -484,39 +484,43 @@ Whether a betting round is **complete** depends on bets and is decided by the Be
 
 ## 5.5 BettingEngine
 
-**Responsibility:** Validate and process betting operations.
+**Responsibility:** Validate and apply betting actions, and own the contribution ledger (D-16).
 
-### Attributes
+### State (per hand)
 
-- Current betting amount.
-- Last full raise increment.
-- Minimum opening bet.
-- Betting structure.
-- Current round contributions.
-- Players who have acted.
-- Players who still owe action.
+- Per seat: contribution to the current round, contribution to the whole hand (antes, blinds, bets), the bet level at the seat's last action, whether the seat has acted, and whether it still owes a response.
+- Current bet level, last full raise increment, last full raise level, fixed bet size, number of bets this round.
+- The current actor.
+- Settings (`BettingRules`): structure, minimum bet (big blind), fixed-limit configuration.
 
-### Methods
+### Public interface
 
-- validateAction.
-- processAction.
-- processFold.
-- processCheck.
-- processCall.
-- processBet.
-- processRaise.
-- processAllIn.
-- calculateMinimumRaise.
-- calculateMaximumBet.
-- isBettingRoundComplete.
+| Method | Responsibility |
+| --- | --- |
+| `beginHand` | Clear the ledger; collect antes (a short stack pays what it has and is all-in) |
+| `beginPreFlopRound` | Post blinds (a short blind posts all-in), set the bet level to the full big blind, find the first actor |
+| `beginPostFlopRound` | Start a round with no wager; first actor is left of the dealer |
+| `apply(players, seat, action)` | Validate and apply an action. Returns `ActionOutcome` or an `ActionError`. A rejected action changes nothing |
+| `legalActions(players, seat)` | Which actions are allowed and the bet/raise amount ranges, already limited by the stack |
+| `currentActor`, `isRoundComplete` | Whose turn it is; whether everyone who must respond has |
+| `currentBet`, `amountToCall`, `roundContribution`, `handContribution(s)`, `totalPot`, `minimumRaiseIncrement`, `betsInRound` | Read-only ledger queries |
+
+Actions are planned first (no mutation) and then applied, so validation failures can never leave a half-applied action.
+
+### Rules implemented
+
+- **No-Limit:** minimum bet is the big blind; minimum raise-to is the current bet plus the last full raise; maximum is the stack.
+- **Pot-Limit:** maximum raise-to = current bet + pot + amount to call (D-13); maximum bet = pot. The pot includes antes and blinds.
+- **Fixed-Limit:** bets and raises are exactly one bet size; the round is capped after `maxBetsPerRound` bets, counting the big blind pre-flop as the first; the cap is lifted heads-up unless configured otherwise (D-11).
+- **All-in:** a player may always go all-in within the structure's maximum. An all-in below the minimum is a *short* bet or raise: it moves the bet level but does not change the minimum raise.
+- **Reopening (D-04):** a full raise makes everyone respond again. After a short raise, a player who already acted may only call or fold (`BettingNotReopened`) unless the bet level has risen by at least one full increment since that player's last action, so several short raises can add up to a reopening.
+- **Completion:** the round is complete when no seat owes a response. A lone player who can still act with nothing to call is not asked to act.
 
 ### Design Decisions
 
-The BettingEngine must support all three betting structures.
+The BettingEngine does not deal cards, choose phases, or award pots. It moves chips only between a player's stack and the ledger, and sets the Folded and AllIn statuses. Side pots and uncalled-bet returns are computed from `handContributions()` by the PotManager (Phase 5).
 
-The exact validation behavior must be supplied by the applicable betting configuration and variant rules.
-
-It must handle short all-ins and cumulative short raises correctly, using the rule model in DECISIONS.md D-04 and GAME_RULES.md §6.8.
+**Integration status:** `GameEngine` does not use the BettingEngine yet; wiring it in (replacing the Phase 3 fold-only handling and `advancePhase()`) is done together with the PotManager in Phase 5, so that chips never leave stacks without a settlement.
 
 ## 5.6 PotManager
 

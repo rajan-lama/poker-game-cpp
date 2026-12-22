@@ -272,7 +272,7 @@ Development will proceed incrementally.
 | 1     | Domain layer                 | Complete |
 | 2     | Hand evaluation              | Complete |
 | 3     | Game state and orchestration | Complete |
-| 4     | Betting engine               | Planned |
+| 4     | Betting engine               | Complete (standalone; wired in with Phase 5) |
 | 5     | Pot management               | Planned |
 | 6     | Texas Hold'em                | Planned |
 | 7     | CLI interface                | Planned |
