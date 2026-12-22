@@ -276,7 +276,7 @@ Development will proceed incrementally.
 | 5     | Pot management               | Complete |
 | 6     | Texas Hold'em                | Complete (rules extraction moved to Phase 9) |
 | 7     | CLI interface                | Complete |
-| 8     | Omaha                        | Planned |
+| 8     | Omaha                        | Complete |
 | 9     | Five-Card Draw               | Complete |
 | 10    | GUI interface                | Planned |
 | 11    | Advanced features and AI     | Future  |

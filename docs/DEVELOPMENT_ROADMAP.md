@@ -462,6 +462,8 @@ Interactive local multiplayer Texas Hold'em CLI.
 
 **Objective:** Add Omaha using the existing engine.
 
+**Status:** Complete. The engine runs Omaha through `CommunityCardRules::omaha()` (four private cards, exactly two used at showdown, Pot-Limit by default). Phase 8 added `OmahaScenarioTests` (hand-computed): four cards dealt and Pot-Limit default, a straight that needs only one hole card does not count (contrasted with Hold'em on the same cards), a board of quads plays only as trips, identical hands split the pot, three all-ins with main pot / side pot / returned bet, the pot-limit raise cap (D-13) and refusal of an all-in larger than the pot. Evaluator-level selection and tie-break tests exist in `ShowdownEvaluatorTests`, and Omaha sessions are included in the 300-seed engine simulation.
+
 ### Tasks
 
 - Implement four private cards.

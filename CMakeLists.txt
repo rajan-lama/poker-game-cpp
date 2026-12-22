@@ -182,6 +182,7 @@ if(POKER_BUILD_TESTS)
         tests/unit/engine/GameEngineTests.cpp
         tests/unit/engine/GameScenarioTests.cpp
         tests/unit/engine/DrawScenarioTests.cpp
+        tests/unit/engine/OmahaScenarioTests.cpp
         tests/unit/engine/PhaseTransitionsTests.cpp
         tests/unit/engine/SeatOrderTests.cpp
         tests/unit/engine/TurnManagerTests.cpp
