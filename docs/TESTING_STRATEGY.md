@@ -350,6 +350,12 @@ When more than five cards are available:
 - The returned five cards must belong to the available cards.
 - Duplicate card usage must be impossible.
 
+## 5.6 Exhaustive Count Verification
+
+The evaluator classifies all 2,598,960 five-card hands, and the totals must equal the exact combinatorial counts: 1,302,540 high card, 1,098,240 one pair, 123,552 two pair, 54,912 three of a kind, 10,200 straight, 5,108 flush, 3,744 full house, 624 four of a kind, and 40 straight flushes (of which 4 are royal flushes). These numbers come from combinatorics, not from the implementation, so the test is an independent oracle (`HandEvaluatorExhaustiveTests.cpp`).
+
+Seeded randomized tests additionally check antisymmetry, transitivity, independence from card order, and that the best of seven cards is never beaten by any five-card subset.
+
 ---
 
 # 6. Variant-Specific Testing

@@ -163,6 +163,7 @@ A functioning domain model that can represent cards, decks, hands, and players.
 
 **Objective:** Determine the strength of poker hands.
 
+**Status:** Complete. `HandCategory`, `HandEvaluationResult`, `HandEvaluator` (`evaluate`, `bestOf`, `bestOfCandidates`) and `HandComparator` are implemented and tested, including an exhaustive check of all 2,598,960 five-card hands against known counts. Omaha's two-plus-three candidate generation is part of the variant rules (Phase 8).
 ### Components
 
 - HandEvaluator

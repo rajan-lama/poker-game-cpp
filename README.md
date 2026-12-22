@@ -270,7 +270,7 @@ Development will proceed incrementally.
 | ----- | ---------------------------- | ------- |
 | 0     | Project foundation           | In progress |
 | 1     | Domain layer                 | Complete |
-| 2     | Hand evaluation              | Planned |
+| 2     | Hand evaluation              | Complete |
 | 3     | Game state and orchestration | Planned |
 | 4     | Betting engine               | Planned |
 | 5     | Pot management               | Planned |

@@ -85,6 +85,9 @@ add_library(poker_core
     src/domain/GameConfig.cpp
     src/domain/Hand.cpp
     src/domain/Player.cpp
+    src/evaluation/HandComparator.cpp
+    src/evaluation/HandEvaluationResult.cpp
+    src/evaluation/HandEvaluator.cpp
 )
 
 add_library(Poker::Core ALIAS poker_core)
@@ -144,6 +147,10 @@ if(POKER_BUILD_TESTS)
         tests/unit/domain/GameConfigTests.cpp
         tests/unit/domain/HandTests.cpp
         tests/unit/domain/PlayerTests.cpp
+        tests/unit/evaluation/HandComparatorTests.cpp
+        tests/unit/evaluation/HandEvaluatorExhaustiveTests.cpp
+        tests/unit/evaluation/HandEvaluatorInvariantTests.cpp
+        tests/unit/evaluation/HandEvaluatorTests.cpp
     )
 
     target_link_libraries(poker_tests

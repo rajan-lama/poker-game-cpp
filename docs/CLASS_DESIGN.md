@@ -340,6 +340,7 @@ This value object represents the result of evaluating a poker hand.
 - Store the evaluated hand category.
 - Store tie-breaker information.
 - Provide immutable evaluation results.
+- Provide a display name: an Ace-high straight flush is shown as "Royal Flush"; an Ace-low straight has five as its high card.
 
 ---
 
@@ -577,14 +578,13 @@ The settlement process must use the hand evaluator and comparator to determine w
 
 ### Methods
 
-- evaluate.
-- findBestCombination.
-- classifyHand.
-- identifyStraight.
-- identifyFlush.
-- identifyPairs.
-- identifyThreeOfAKind.
-- identifyFourOfAKind.
+All methods are static; the evaluator is stateless.
+
+- `evaluate(five cards)`: rank exactly five cards. Throws on a repeated card (programmer error).
+- `bestOf(cards)`: the best five-card hand from any five of N ≥ 5 cards (Texas Hold'em). Returns `Result<HandEvaluationResult, EvaluationError>` with `TooFewCards` or `DuplicateCard`.
+- `bestOfCandidates(candidates)`: the best hand among explicit five-card combinations supplied by the variant rules (Omaha). Returns `NoCandidates` for an empty list.
+
+Category detection (straight, flush, groups of equal ranks) is private to the implementation.
 
 The evaluator must not access player chip balances or modify game state.
 
@@ -594,9 +594,8 @@ The evaluator must not access player chip balances or modify game state.
 
 ### Methods
 
-- compare.
-- determineWinner.
-- identifyTie.
+- `compare(first, second)`: category first, then comparison ranks in order. Suits are never used.
+- `determineWinners(hands)`: indices of every hand tied for the strongest (used for split pots).
 
 ### Comparison Output
 
