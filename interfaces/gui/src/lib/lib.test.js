@@ -135,3 +135,23 @@ describe('seat links', () => {
     expect(visible).toBeLessThan(pollDelay({ changed: false, elapsedMs: 5, hidden: true }));
   });
 });
+
+import { historyLines } from './events.js';
+
+describe('hand history', () => {
+  it('lists the newest hand first and shows the own cards right after the deal', () => {
+    const players = [{ id: 1, name: 'Ann' }];
+    const hand = (n, seq) => ({
+      hand: n,
+      log: [
+        { seq, type: 'handStarted', hand: n, dealer: 1 },
+        { seq: seq + 1, type: 'privateCardsDealt', player: 1, cards: ['As', 'Kd'] },
+        { seq: seq + 2, type: 'wonWithoutShowdown', player: 1 },
+      ],
+    });
+    const result = historyLines([hand(1, 1), hand(2, 10)], players);
+    expect(result.map((h) => h.hand)).toEqual([2, 1]);
+    expect(result[1].lines[1].text).toBe('Your cards: As Kd');
+    expect(result[1].lines).toHaveLength(3);
+  });
+});

@@ -196,7 +196,14 @@ export default function App() {
     const handOver = view.phase === 'completed';
     screen = (
       <>
-        <Table view={view} lines={lines} busy={busy} onAct={act} onDraw={draw} />
+        <Table
+          view={view}
+          lines={lines}
+          busy={busy}
+          onAct={act}
+          onDraw={draw}
+          loadHistory={() => api.history(session.gameId, session.players[viewerIndex].token)}
+        />
         {error && <div className="toast error" role="alert">{error}</div>}
         {handOver && (
           <div className="result-bar">

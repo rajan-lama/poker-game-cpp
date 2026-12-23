@@ -1,7 +1,5 @@
 #include "CliApplication.hpp"
 
-#include "ActionParser.hpp"
-
 #include <ostream>
 
 namespace poker::cli
@@ -32,7 +30,9 @@ namespace poker::cli
                 out_ << "No further hand can be played.\n";
                 break;
             }
-            recent_ = renderer_.narrate(started.value());
+            recent_.clear();
+            history_.emplace_back();
+            remember(started.value());
             lastViewer_.reset();
 
             if (!playHand())
@@ -112,6 +112,7 @@ namespace poker::cli
             if (const auto* error = std::get_if<ParseError>(&parsed)) { out_ << error->message << "\n"; continue; }
             if (std::holds_alternative<HelpRequest>(parsed)) { out_ << CliRenderer::commandHelp(); continue; }
             if (std::holds_alternative<QuitRequest>(parsed)) { return false; }
+            if (const auto* request = std::get_if<HistoryRequest>(&parsed)) { showHistory(*request); continue; }
 
             const bool drawing = playerView.value().maxDiscards.has_value();
             if (const auto* exchange = std::get_if<ParsedDraw>(&parsed))
@@ -136,7 +137,7 @@ namespace poker::cli
                     out_ << CliRenderer::describe(drawn.error()) << "\n";   // nothing changed; ask again
                     continue;
                 }
-                recent_ = renderer_.narrate(drawn.value());
+                remember(drawn.value());
                 return true;
             }
             if (drawing) { out_ << "It is time to draw: type 'draw 1 3' to exchange cards, or 'stand'.\n"; continue; }
@@ -148,9 +149,27 @@ namespace poker::cli
                 out_ << CliRenderer::describe(result.error()) << "\n";   // nothing changed; ask again
                 continue;
             }
-            recent_ = renderer_.narrate(result.value());
+            remember(result.value());
             return true;
         }
+    }
+
+    void CliApplication::remember(const GameEngine::Events& events)
+    {
+        recent_ = renderer_.narrate(events);
+        history_.back().insert(history_.back().end(), recent_.begin(), recent_.end());
+    }
+
+    void CliApplication::showHistory(const HistoryRequest& request)
+    {
+        const std::size_t hand = request.hand.value_or(history_.size());
+        if (hand > history_.size())
+        {
+            out_ << "There is no hand " << hand << " yet; this is hand " << history_.size() << ".\n";
+            return;
+        }
+        out_ << "--- Hand " << hand << " ---\n";
+        for (const auto& line : history_[hand - 1]) { out_ << line << "\n"; }
     }
 
     void CliApplication::showHandResult()

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ActionParser.hpp"
 #include "CliRenderer.hpp"
 #include "IPlayerInput.hpp"
 
@@ -30,6 +31,9 @@ namespace poker::cli
         [[nodiscard]] bool takeTurn(domain::PlayerId actor);
         void clear();
         void showHandResult();
+        /// Narrates public events for the next screen and keeps them as part of the current hand's history.
+        void remember(const engine::GameEngine::Events& events);
+        void showHistory(const HistoryRequest& request);
 
         engine::GameEngine& engine_;
         IPlayerInput& input_;
@@ -38,5 +42,6 @@ namespace poker::cli
         CliRenderer renderer_;
         std::vector<std::string> recent_;            ///< Public events since the last screen.
         std::optional<domain::PlayerId> lastViewer_;  ///< Who last had the device.
+        std::vector<std::vector<std::string>> history_;  ///< Public lines of each hand, hand 1 first.
     };
 }

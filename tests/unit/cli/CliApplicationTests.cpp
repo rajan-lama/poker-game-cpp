@@ -422,3 +422,19 @@ TEST(CliDrawTest, HandsAreOnlyRevealedOnTheFinalScreen)
         EXPECT_EQ(screens[i].find("Showdown:"), std::string::npos);
     }
 }
+
+TEST(CliApplicationTest, HistoryShowsAnEarlierHandWithoutChangingTheGame)
+{
+    GameEngine engine = makeEngine(11);
+    ScriptedInput input(engine, {"fold", "fold", "history 1", "history 7", "history"});
+    input.moreHands = 1;
+    std::ostringstream out;
+    CliApplication(engine, input, out, false).run();
+
+    const std::string text = out.str();
+    EXPECT_NE(text.find("--- Hand 1 ---"), std::string::npos);
+    EXPECT_NE(text.find("--- Hand 2 ---"), std::string::npos);
+    EXPECT_NE(text.find("There is no hand 7 yet; this is hand 2."), std::string::npos);
+    ASSERT_GE(input.potAtCommand.size(), 6U);
+    EXPECT_EQ(input.potAtCommand[2], input.potAtCommand[5]);
+}

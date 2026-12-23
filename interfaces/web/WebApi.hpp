@@ -39,6 +39,7 @@ namespace poker::web
     ///   GET  /api/games/{id}?since=N     state for the token's seat, plus events after sequence N
     ///                                    with wait=S, the reply is held up to S (max 25) seconds
     ///                                    until there is an event after N (long polling)
+    ///   GET  /api/games/{id}/history     finished hands: the seat's visible events, oldest first
     ///   POST /api/games/{id}/start       deal the next hand
     ///   POST /api/games/{id}/action      {"type":"fold|check|call|bet|raise|allin","amount":N}
     ///   POST /api/games/{id}/draw        {"discard":[0,3]}  (positions in the seat's hand, from 0)
@@ -83,6 +84,7 @@ namespace poker::web
 
         ApiResponse createGame(const ApiRequest& request);
         ApiResponse showGame(Game& game, const ApiRequest& request, std::unique_lock<std::mutex>& lock);
+        ApiResponse showHistory(const Game& game, const ApiRequest& request) const;
         ApiResponse startHand(Game& game, const ApiRequest& request);
         ApiResponse act(Game& game, const ApiRequest& request);
         ApiResponse draw(Game& game, const ApiRequest& request);

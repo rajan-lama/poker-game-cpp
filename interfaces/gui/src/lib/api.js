@@ -35,6 +35,7 @@ export const api = {
   // With wait > 0 the server holds the reply until something happens after `since`, up to that many seconds.
   state: (gameId, token, since = 0, { wait = 0, signal } = {}) =>
     request('GET', `/api/games/${gameId}`, { token, signal, query: { since: String(since), ...(wait ? { wait: String(wait) } : {}) } }),
+  history: (gameId, token) => request('GET', `/api/games/${gameId}/history`, { token }),
   startHand: (gameId, token, since = 0) => request('POST', `/api/games/${gameId}/start`, { token, query: { since: String(since) } }),
   act: (gameId, token, action, since = 0) =>
     request('POST', `/api/games/${gameId}/action`, { token, body: action, query: { since: String(since) } }),

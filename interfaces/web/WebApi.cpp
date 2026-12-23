@@ -331,6 +331,11 @@ namespace poker::web
             if (request.method != "GET") { return failure(405, "methodNotAllowed", "Use GET."); }
             return showGame(game, request, lock);
         }
+        if (route.action == "history")
+        {
+            if (request.method != "GET") { return failure(405, "methodNotAllowed", "Use GET."); }
+            return showHistory(game, request);
+        }
         if (request.method != "POST") { return failure(405, "methodNotAllowed", "Use POST."); }
         if (route.action == "start") { return startHand(game, request); }
         if (route.action == "action") { return act(game, request); }
@@ -511,6 +516,26 @@ namespace poker::web
             --waiters_;
         }
         return reply(200, stateFor(game, *seat, *since));
+    }
+
+    ApiResponse WebApi::showHistory(const Game& game, const ApiRequest& request) const
+    {
+        const Seat* seat = authenticate(game, request);
+        if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
+
+        json hands = json::array();
+        json current = json::array();
+        for (const LogEntry& entry : game.log)
+        {
+            if (entry.recipient && *entry.recipient != seat->id) { continue; }
+            const std::string type = entry.data.at("type");
+            if (type == "handStarted") { current = json::array(); }
+            json item = entry.data;
+            item["seq"] = entry.seq;
+            current.push_back(std::move(item));
+            if (type == "handCompleted") { hands.push_back({{"hand", entry.data.at("hand")}, {"log", current}}); }
+        }
+        return reply(200, json{{"hands", hands}});
     }
 
     // ------------------------------------------------------------------ changing state

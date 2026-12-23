@@ -66,6 +66,19 @@ namespace poker::cli
         if (word == "help" || word == "?" || word == "h") { return noArgument(HelpRequest{}); }
         if (word == "quit" || word == "q") { return noArgument(QuitRequest{}); }
 
+        if (word == "history")
+        {
+            if (tokens.size() == 1) { return HistoryRequest{}; }
+            std::size_t hand = 0;
+            const std::string& text = tokens[1];
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), hand);
+            if (tokens.size() != 2 || error != std::errc{} || end != text.data() + text.size() || hand == 0)
+            {
+                return ParseError{"Use 'history' for this hand, or 'history 2' for hand 2."};
+            }
+            return HistoryRequest{hand};
+        }
+
         if (word == "stand" || word == "s" || word == "pat") { return noArgument(ParsedDraw{}); }
         if (word == "draw" || word == "d")
         {

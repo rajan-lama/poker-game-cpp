@@ -3,6 +3,7 @@
 #include "poker/engine/PlayerAction.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -24,12 +25,17 @@ namespace poker::cli
     };
     struct HelpRequest {};
     struct QuitRequest {};
+    /// Show what happened in a hand; no number means the hand being played.
+    struct HistoryRequest
+    {
+        std::optional<std::size_t> hand;
+    };
     struct ParseError
     {
         std::string message;
     };
 
-    using ParsedCommand = std::variant<ParsedAction, ParsedDraw, HelpRequest, QuitRequest, ParseError>;
+    using ParsedCommand = std::variant<ParsedAction, ParsedDraw, HelpRequest, QuitRequest, HistoryRequest, ParseError>;
 
     /// Turns one line of text into a command. Commands (case-insensitive):
     ///   fold | f        check | x        call | c
@@ -37,6 +43,7 @@ namespace poker::cli
     ///   allin | a       help | ?         quit | q
     ///   draw 1 3 5 | d 1 3 5   exchange the cards in those positions (Five-Card Draw)
     ///   stand | s | pat        keep all five cards
+    ///   history [N]            public events of hand N, or of this hand
     /// This is text handling only; it knows nothing about poker rules.
     [[nodiscard]] ParsedCommand parseCommand(std::string_view line);
 }

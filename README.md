@@ -281,7 +281,7 @@ Development will proceed incrementally.
 | 8     | Omaha                        | Complete |
 | 9     | Five-Card Draw               | Complete |
 | 10    | GUI interface                | Web client (React) working, shared device or one phone per player; mobile packaging open |
-| 11    | Advanced features and AI     | Future  |
+| 11    | Advanced features and AI     | Started: hand history |
 | 12    | Network multiplayer          | Future  |
 
 See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for detailed acceptance criteria.
@@ -334,7 +334,7 @@ Every test should pass. A failure is a bug: please report the test name and outp
 ./build/debug/poker_cli --help                            # every option
 ```
 
-It is hot-seat: before each turn the screen is cleared and the game asks you to pass the device to the next player. On your turn: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms `f x c b r a ? q`). In Five-Card Draw the draw turn uses `draw 1 3` (exchange the cards at those positions) or `stand`. Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles. `--no-clear` keeps the screen (for logs only; it gives up hot-seat privacy).
+It is hot-seat: before each turn the screen is cleared and the game asks you to pass the device to the next player. On your turn: `fold`, `check`, `call`, `bet N`, `raise N` (raise **to** N), `allin`, `help`, `quit` (short forms `f x c b r a ? q`). In Five-Card Draw the draw turn uses `draw 1 3` (exchange the cards at those positions) or `stand`. `history` shows this hand so far and `history 2` shows hand 2. Illegal moves are explained and you are asked again. The seed is printed at the start; run again with `--seed` to replay the same shuffles. `--no-clear` keeps the screen (for logs only; it gives up hot-seat privacy).
 
 ### Step 4b: Play in the browser
 
@@ -443,7 +443,7 @@ Still open:
 
 - Web client: offline support (needs HTTPS), Capacitor packaging, animations.
 - Formatting is described in `.clang-format` but not enforced in CI.
-- Advanced features and AI (Phase 11) and network multiplayer (Phase 12).
+- The rest of Phase 11 (replay, save and restore, AI players, statistics) and network multiplayer (Phase 12).
 
 ## 13. Future Possibilities
 

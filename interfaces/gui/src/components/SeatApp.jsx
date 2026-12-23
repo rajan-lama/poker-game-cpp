@@ -138,7 +138,7 @@ export default function SeatApp({ gameId, token, invites, onLeave }) {
           </button>
         </div>
       ) : (
-        <Table view={view} lines={lines} busy={busy} onAct={act} onDraw={draw} />
+        <Table view={view} lines={lines} busy={busy} onAct={act} onDraw={draw} loadHistory={() => api.history(gameId, token)} />
       )}
 
       {error && (

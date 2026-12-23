@@ -572,6 +572,8 @@ Graphical local multiplayer poker interface.
 
 ## Phase 11: Advanced Features
 
+**Status:** Started. Hand history (D-26) is done; replay, save and restore, AI players, statistics and the rest are open.
+
 **Objective:** Prepare the application for future expansion.
 
 ### Potential Features

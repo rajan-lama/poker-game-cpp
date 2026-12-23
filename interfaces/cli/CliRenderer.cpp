@@ -245,6 +245,7 @@ namespace poker::cli
                "  allin (a)       put in all your chips\n"
                "  draw N N (d)    Five-Card Draw: exchange the cards at those positions, e.g. 'draw 1 3'\n"
                "  stand (s)       Five-Card Draw: keep all five cards\n"
+               "  history [N]     what happened in this hand, or in hand N\n"
                "  help (?)        show this list\n"
                "  quit (q)        end the game\n";
     }

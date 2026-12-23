@@ -92,3 +92,13 @@ export function nextLines(current, state, maxLines = 80) {
   const fresh = narrateAll(log, state.players).filter((line) => line.seq > shown);
   return [...base, ...fresh].slice(-maxLines);
 }
+
+/** Finished hands, newest first, as narrated lines. The server has already removed other players' cards. */
+export function historyLines(hands, players) {
+  return [...hands].reverse().map(({ hand, log }) => {
+    const own = log.find((e) => e.type === 'privateCardsDealt');
+    const cards = own ? [{ seq: own.seq, text: `Your cards: ${own.cards.join(' ')}` }] : [];
+    const lines = [...cards, ...narrateAll(log, players)].sort((a, b) => a.seq - b.seq);
+    return { hand, lines };
+  });
+}

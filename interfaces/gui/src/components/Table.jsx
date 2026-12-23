@@ -3,11 +3,12 @@ import Actions from './Actions.jsx';
 import CardView from './CardView.jsx';
 import EventLog from './EventLog.jsx';
 import Hand from './Hand.jsx';
+import History from './History.jsx';
 import Seat from './Seat.jsx';
 
 const BOARD_SLOTS = 5;
 
-export default function Table({ view, lines, busy, onAct, onDraw }) {
+export default function Table({ view, lines, busy, onAct, onDraw, loadHistory }) {
   const hasBoard = view.variant !== 'draw';
   const you = view.you;
   const drawing = view.phase === 'draw' && you.maxDiscards !== null;
@@ -46,6 +47,7 @@ export default function Table({ view, lines, busy, onAct, onDraw }) {
       </section>
 
       <EventLog lines={lines} />
+      <History load={loadHistory} players={view.players} version={`${view.hand}:${view.handInProgress}`} />
     </div>
   );
 }

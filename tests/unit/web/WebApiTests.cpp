@@ -444,3 +444,47 @@ TEST(WebApiWaitTest, RejectsBadWaitsAndUnknownTokensWithoutHolding)
     EXPECT_EQ(call(api, "GET", gamePath(game), game.tokens[0], "", {{"wait", "soon"}}).status, 400);
     EXPECT_EQ(call(api, "GET", gamePath(game), "nobody", "", {{"wait", "20"}}).status, 401);
 }
+
+TEST(WebApiHistoryTest, ListsFinishedHandsWithOnlyTheSeatsOwnCards)
+{
+    WebApi api = makeApi();
+    const Created game = create(api, holdemBody());
+    const auto history = [&](std::size_t seat) {
+        const auto response = call(api, "GET", gamePath(game, "/history"), game.tokens[seat]);
+        EXPECT_EQ(response.status, 200) << response.body;
+        return parse(response)["hands"];
+    };
+
+    ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+    EXPECT_TRUE(history(0).empty()) << "a hand in progress is not history yet";
+    playPassively(api, game);
+    ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+    playPassively(api, game);
+
+    const json hands = history(1);
+    ASSERT_EQ(hands.size(), 2U);
+    EXPECT_EQ(hands[0]["hand"], 1);
+    EXPECT_EQ(hands[1]["hand"], 2);
+    for (const auto& hand : hands)
+    {
+        EXPECT_EQ(hand["log"].front()["type"], "handStarted");
+        EXPECT_EQ(hand["log"].back()["type"], "handCompleted");
+        std::size_t deals = 0;
+        for (const auto& event : hand["log"])
+        {
+            if (event["type"] != "privateCardsDealt") { continue; }
+            ++deals;
+            EXPECT_EQ(event["player"], 2);
+        }
+        EXPECT_EQ(deals, 1U);
+    }
+}
+
+TEST(WebApiHistoryTest, NeedsASeatTokenAndGet)
+{
+    WebApi api = makeApi();
+    const Created game = create(api, holdemBody());
+
+    EXPECT_EQ(call(api, "GET", gamePath(game, "/history"), "nobody").status, 401);
+    EXPECT_EQ(call(api, "POST", gamePath(game, "/history"), game.tokens[0]).status, 405);
+}

@@ -99,3 +99,13 @@ TEST(ActionParserTest, BadDrawInputIsAnError)
         EXPECT_TRUE(std::holds_alternative<ParseError>(parseCommand(text))) << text;
     }
 }
+
+TEST(ActionParserHistoryTest, ReadsAnOptionalHandNumber)
+{
+    EXPECT_FALSE(std::get<poker::cli::HistoryRequest>(poker::cli::parseCommand("history")).hand.has_value());
+    EXPECT_EQ(std::get<poker::cli::HistoryRequest>(poker::cli::parseCommand("HISTORY 3")).hand, 3U);
+    for (const char* bad : {"history 0", "history x", "history 1 2"})
+    {
+        EXPECT_TRUE(std::holds_alternative<poker::cli::ParseError>(poker::cli::parseCommand(bad))) << bad;
+    }
+}
