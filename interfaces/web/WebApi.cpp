@@ -1,5 +1,6 @@
 #include "WebApi.hpp"
 
+#include "poker/application/BotPlayer.hpp"
 #include "poker/common/SeededRandomProvider.hpp"
 
 #include <algorithm>
@@ -28,15 +29,13 @@ namespace poker::web
         template <class... Ts>
         Overloaded(Ts...) -> Overloaded<Ts...>;
 
-        ApiResponse reply(int status, const json& body)
+        /// Sets a flag for one scope, so an early return cannot leave it set.
+        struct Replaying
         {
-            return ApiResponse{status, body.dump()};
-        }
-
-        ApiResponse failure(int status, const std::string& code, const std::string& message)
-        {
-            return reply(status, json{{"error", {{"code", code}, {"message", message}}}});
-        }
+            explicit Replaying(bool& value) : flag(value) { flag = true; }
+            ~Replaying() { flag = false; }
+            bool& flag;
+        };
 
         std::string randomHex(std::size_t bytes)
         {
@@ -320,6 +319,24 @@ namespace poker::web
 
     ApiResponse WebApi::handle(const ApiRequest& request)
     {
+        // Accounts are consulted before the game lock: they have their own, and logging in is slow on purpose.
+        IAccounts* const accounts = options_.accounts;
+        if (request.path == "/api/config" && request.method == "GET")
+        {
+            return reply(200, json{{"accounts", accounts != nullptr}});
+        }
+        std::optional<UserId> user;
+        if (accounts != nullptr)
+        {
+            if (request.path.rfind("/api/auth/", 0) == 0 || request.path == "/api/me" || request.path.rfind("/api/me/", 0) == 0)
+            {
+                return accounts->handle(request);
+            }
+            try { user = accounts->userForSession(request.session); }
+            catch (const std::exception&) { return failure(503, "accountsUnavailable", "Accounts are not available right now."); }
+            if (!user) { return failure(401, "loginRequired", "Log in first."); }
+        }
+
         std::unique_lock<std::mutex> lock(mutex_);
 
         if (request.path == "/api/games")
@@ -332,6 +349,10 @@ namespace poker::web
         const auto found = games_.find(route.id);
         if (found == games_.end()) { return failure(404, "gameNotFound", "No such game."); }
         Game& game = found->second;
+        if (user)
+        {
+            if (const Seat* seat = authenticate(game, request)) { linkUser(game, *seat, *user); }
+        }
 
         if (route.action.empty())
         {
@@ -385,7 +406,8 @@ namespace poker::web
         json saved = json::array();
         for (const Seat& seat : game->seats)
         {
-            players.push_back({{"id", seat.id.value()}, {"name", seat.name}, {"token", seat.token}});
+            if (seat.bot) { players.push_back({{"id", seat.id.value()}, {"name", seat.name}, {"bot", true}}); }
+            else { players.push_back({{"id", seat.id.value()}, {"name", seat.name}, {"token", seat.token}}); }
             saved.push_back(seat.token);
         }
         if (journal_)
@@ -458,6 +480,15 @@ namespace poker::web
             seats.push_back({id, std::move(name), options_.tokenSource()});
         }
 
+        if (const auto it = settings.find("bots"); it != settings.end())
+        {
+            if (!it->is_number_unsigned() || it->get<std::size_t>() >= seats.size())
+            {
+                error = failure(400, "invalidBots", "bots must be fewer than the number of names: at least one player is human.");
+                return std::nullopt;
+            }
+            for (std::size_t i = seats.size() - it->get<std::size_t>(); i < seats.size(); ++i) { seats[i].bot = true; }
+        }
         config.randomSeed = seed;
 
         auto created = GameEngine::create(config, std::move(registrations), std::make_unique<common::SeededRandomProvider>(seed));
@@ -487,6 +518,94 @@ namespace poker::web
         }
     }
 
+    void WebApi::runBots(Game& game)
+    {
+        if (replaying_) { return; }
+        for (;;)
+        {
+            const auto current = game.engine.currentPlayer();
+            if (!current) { return; }
+            const auto found = std::find_if(game.seats.begin(), game.seats.end(),
+                                            [&](const Seat& s) { return s.id == *current && s.bot; });
+            if (found == game.seats.end()) { return; }
+
+            const auto view = game.engine.playerView(found->id).value();
+            const auto variant = game.engine.config().variant;
+            const auto trained = options_.botPolicies.find(variant);
+            const auto move = application::chooseBotMove(
+                view, variant, trained == options_.botPolicies.end() ? nullptr : &trained->second);
+            std::string op;
+            json body;
+            GameEngine::Events events;
+            if (const auto* draw = std::get_if<application::BotDraw>(&move))
+            {
+                json positions = json::array();
+                for (const auto& card : draw->discards)
+                {
+                    const auto at = std::find(view.holeCards.begin(), view.holeCards.end(), card);
+                    positions.push_back(static_cast<std::size_t>(at - view.holeCards.begin()));
+                }
+                op = "draw";
+                body = {{"discard", positions}};
+                auto result = game.engine.processDraw(found->id, draw->discards);
+                if (!result) { std::cerr << "A computer player's exchange was refused in game " << game.id << ".\n"; return; }
+                events = std::move(result).value();
+            }
+            else
+            {
+                const auto& action = std::get<ActionKind>(move);
+                op = "action";
+                body = actionJson(action);
+                auto result = game.engine.processAction({found->id, action});
+                if (!result) { std::cerr << "A computer player's action was refused in game " << game.id << ".\n"; return; }
+                events = std::move(result).value();
+            }
+            record(game, events);
+            journalMove(game, *found, op, body.dump());
+        }
+    }
+
+    void WebApi::linkUser(Game& game, const Seat& seat, UserId user)
+    {
+        // One seat per user and one user per seat: a shared device opening other seats links nothing more.
+        if (seat.bot || game.users.contains(seat.id.value())) { return; }
+        for (const auto& [id, linked] : game.users)
+        {
+            if (linked == user) { return; }
+        }
+        try
+        {
+            options_.accounts->claimSeat(game.id, seat.id.value(), user);
+            game.users = options_.accounts->seatsOf(game.id);
+        }
+        catch (const std::exception& e) { std::cerr << "Could not link a player in game " << game.id << ": " << e.what() << "\n"; }
+    }
+
+    void WebApi::recordResults(Game& game)
+    {
+        const auto view = game.engine.publicView();
+        for (const auto& [seatId, user] : game.users)
+        {
+            const auto before = game.chipsAtStart.find(seatId);
+            if (before == game.chipsAtStart.end()) { continue; }
+            const auto player = std::find_if(view.players.begin(), view.players.end(),
+                                             [&](const auto& p) { return p.id.value() == seatId; });
+            // Players already out of the game were not dealt into this hand.
+            if (player == view.players.end() || before->second == 0) { continue; }
+
+            json events = json::array();
+            for (const LogEntry& entry : game.log)
+            {
+                if (entry.data.at("type") == "handStarted") { events = json::array(); }
+                if (!entry.recipient || entry.recipient->value() == seatId) { events.push_back(entry.data); }
+            }
+            const HandRecord result{game.id, view.handNumber, variantName(game.engine.config().variant),
+                                    player->chips.value() - before->second, events.dump()};
+            try { options_.accounts->recordHand(user, result); }
+            catch (const std::exception& e) { std::cerr << "Could not record a hand of game " << game.id << ": " << e.what() << "\n"; }
+        }
+    }
+
     void WebApi::restoreAll()
     {
         for (const auto& saved : journal_->load())
@@ -509,7 +628,9 @@ namespace poker::web
             for (std::size_t i = 0; i < game->seats.size(); ++i) { game->seats[i].token = header.at("tokens")[i].get<std::string>(); }
             game->id = saved.id;
 
-            // Replayed with saving off, through the same code as live requests.
+            // Replayed with saving off, through the same code as live requests. Bot moves were saved too,
+            // so they are replayed as written rather than chosen again.
+            const Replaying replaying(replaying_);
             for (std::size_t i = 1; i < saved.lines.size(); ++i)
             {
                 const json& move = saved.lines[i];
@@ -531,6 +652,13 @@ namespace poker::web
             // If it cannot, the game is not offered: playing on unsaved would leave a stale file to restore later.
             if (!journal_->rewrite(saved.id, saved.lines)) { return false; }
             game->saved = true;
+            replaying_ = false;
+            if (options_.accounts != nullptr)
+            {
+                try { game->users = options_.accounts->seatsOf(game->id); }
+                catch (const std::exception& e) { std::cerr << "Could not load the players of game " << game->id << ": " << e.what() << "\n"; }
+            }
+            runBots(*game);
             games_.emplace(saved.id, std::move(*game));
             return true;
         }
@@ -553,6 +681,8 @@ namespace poker::web
         {
             json entry{{"id", p.id.value()},
                        {"name", p.name},
+                       {"bot", std::any_of(game.seats.begin(), game.seats.end(),
+                                           [&](const Seat& s) { return s.id == p.id && s.bot; })},
                        {"chips", p.chips.value()},
                        {"handStatus", handStatusName(p.handStatus)},
                        {"seatStatus", seatStatusName(p.seatStatus)},
@@ -648,6 +778,11 @@ namespace poker::web
         {
             game.log.push_back({game.nextSeq++, event.recipient, eventJson(event.data)});
         }
+        // Hands replayed from a saved game were recorded when they were played.
+        const bool finished = std::any_of(events.begin(), events.end(), [](const GameEvent& e) {
+            return std::holds_alternative<HandCompleted>(e.data);
+        });
+        if (finished && !replaying_ && options_.accounts != nullptr) { recordResults(game); }
         changed_.notify_all();   // held requests read the state once the caller releases the lock
     }
 
@@ -657,14 +792,18 @@ namespace poker::web
         if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
         const auto since = numberOf(request, "since");
         if (!since) { return failure(400, "invalidSince", "since must be a number."); }
+        std::map<std::uint32_t, std::int64_t> chips;
+        for (const auto& p : game.engine.publicView().players) { chips[p.id.value()] = p.chips.value(); }
         auto started = game.engine.startHand();
         if (!started)
         {
             const char* code = started.error() == EngineError::SessionOver ? "sessionOver" : "handInProgress";
             return failure(409, code, "A new hand cannot be dealt now.");
         }
+        game.chipsAtStart = std::move(chips);
         record(game, started.value());
         journalMove(game, *seat, "start", request.body);
+        runBots(game);
         return reply(200, stateFor(game, *seat, *since));
     }
 
@@ -699,6 +838,7 @@ namespace poker::web
         }
         record(game, result.value());
         journalMove(game, *seat, "action", request.body);
+        runBots(game);
         return reply(200, stateFor(game, *seat, *since));
     }
 
@@ -728,6 +868,7 @@ namespace poker::web
         if (!result) { return failure(409, drawErrorCode(result.error()), "That exchange is not allowed right now."); }
         record(game, result.value());
         journalMove(game, *seat, "draw", request.body);
+        runBots(game);
         return reply(200, stateFor(game, *seat, *since));
     }
 }

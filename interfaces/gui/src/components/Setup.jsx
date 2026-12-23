@@ -9,18 +9,22 @@ const VARIANTS = [
 export default function Setup({ onStart, busy, error }) {
   const [variant, setVariant] = useState('holdem');
   const [names, setNames] = useState(['Player 1', 'Player 2', 'Player 3']);
+  const [bots, setBots] = useState(0);
   const [chips, setChips] = useState(1000);
   const [mode, setMode] = useState('hotseat');
 
   const setName = (index, value) => setNames((current) => current.map((n, i) => (i === index ? value : n)));
-  const canStart = names.length >= 2 && names.every((n) => n.trim().length > 0) && Number(chips) > 0;
+  const total = names.length + bots;
+  const canStart = total >= 2 && total <= 9 && names.every((n) => n.trim().length > 0) && Number(chips) > 0;
 
   return (
     <form
       className="setup"
       onSubmit={(e) => {
         e.preventDefault();
-        if (canStart) onStart({ variant, names: names.map((n) => n.trim()), chips: Number(chips) }, mode);
+        if (!canStart) return;
+        const computers = Array.from({ length: bots }, (_, i) => `Computer ${i + 1}`);
+        onStart({ variant, names: [...names.map((n) => n.trim()), ...computers], bots, chips: Number(chips) }, mode);
       }}
     >
       <h1>Poker</h1>
@@ -35,7 +39,7 @@ export default function Setup({ onStart, busy, error }) {
         ))}
       </fieldset>
       <fieldset>
-        <legend>Players ({names.length})</legend>
+        <legend>Players ({total})</legend>
         {names.map((name, index) => (
           <input
             key={index}
@@ -46,13 +50,21 @@ export default function Setup({ onStart, busy, error }) {
           />
         ))}
         <div className="action-row">
-          <button type="button" className="btn" disabled={names.length >= 9} onClick={() => setNames([...names, `Player ${names.length + 1}`])}>
+          <button type="button" className="btn" disabled={total >= 9} onClick={() => setNames([...names, `Player ${names.length + 1}`])}>
             Add player
           </button>
-          <button type="button" className="btn" disabled={names.length <= 2} onClick={() => setNames(names.slice(0, -1))}>
+          <button type="button" className="btn" disabled={names.length <= 1} onClick={() => setNames(names.slice(0, -1))}>
             Remove player
           </button>
         </div>
+        <label className="field">
+          Computer players
+          <select value={bots} onChange={(e) => setBots(Number(e.target.value))}>
+            {Array.from({ length: Math.max(10 - names.length, bots + 1) }, (_, i) => (
+              <option key={i} value={i}>{i}</option>
+            ))}
+          </select>
+        </label>
       </fieldset>
       <fieldset>
         <legend>Playing on</legend>

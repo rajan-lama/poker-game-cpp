@@ -1,13 +1,19 @@
 #include "CliApplication.hpp"
 
+#include "poker/application/BotPlayer.hpp"
+
 #include <ostream>
 
 namespace poker::cli
 {
     using namespace poker::engine;
 
-    CliApplication::CliApplication(GameEngine& engine, IPlayerInput& input, std::ostream& out, bool clearScreen)
-        : engine_(engine), input_(input), out_(out), clearScreen_(clearScreen), renderer_(engine.publicView())
+    CliApplication::CliApplication(GameEngine& engine, IPlayerInput& input, std::ostream& out, bool clearScreen,
+                                   std::set<domain::PlayerId> bots,
+                                   std::optional<application::BotPolicy> policy)
+        : engine_(engine), input_(input), out_(out), clearScreen_(clearScreen), renderer_(engine.publicView()),
+          bots_(std::move(bots)), humans_(engine.publicView().players.size() - bots_.size()),
+          policy_(std::move(policy))
     {
     }
 
@@ -54,6 +60,11 @@ namespace poker::cli
                 }
                 break;
             }
+            if (!humansRemain())
+            {
+                out_ << "\nOnly computer players are left. Game over.\n";
+                break;
+            }
             if (!input_.confirmNextHand())
             {
                 out_ << "Game ended. Goodbye.\n";
@@ -73,9 +84,38 @@ namespace poker::cli
                 out_ << "Internal error: the hand is waiting but nobody is to act.\n";
                 return false;
             }
-            if (!takeTurn(*actor)) { return false; }
+            const bool carriedOn = bots_.contains(*actor) ? takeBotTurn(*actor) : takeTurn(*actor);
+            if (!carriedOn) { return false; }
         }
         return true;
+    }
+
+    bool CliApplication::takeBotTurn(domain::PlayerId actor)
+    {
+        const auto view = engine_.playerView(actor);
+        if (!view) { return false; }
+        const auto move = application::chooseBotMove(view.value(), engine_.config().variant,
+                                                     policy_ ? &*policy_ : nullptr);
+        if (const auto* draw = std::get_if<application::BotDraw>(&move))
+        {
+            const auto drawn = engine_.processDraw(actor, draw->discards);
+            if (drawn) { remember(drawn.value()); }
+            else { out_ << "Internal error: " << CliRenderer::describe(drawn.error()) << "\n"; }
+            return static_cast<bool>(drawn);
+        }
+        const auto result = engine_.processAction({actor, std::get<ActionKind>(move)});
+        if (result) { remember(result.value()); }
+        else { out_ << "Internal error: " << CliRenderer::describe(result.error()) << "\n"; }
+        return static_cast<bool>(result);
+    }
+
+    bool CliApplication::humansRemain() const
+    {
+        for (const auto& player : engine_.publicView().players)
+        {
+            if (player.seatStatus != domain::SeatStatus::Eliminated && !bots_.contains(player.id)) { return true; }
+        }
+        return false;
     }
 
     bool CliApplication::takeTurn(domain::PlayerId actor)
@@ -83,7 +123,12 @@ namespace poker::cli
         const std::string& name = renderer_.nameOf(actor);
 
         // Hide the previous player's screen before the device changes hands.
-        if (lastViewer_ != actor)
+        if (lastViewer_ != actor && humans_ == 1)
+        {
+            clear();   // nobody else to hide the cards from
+            lastViewer_ = actor;
+        }
+        else if (lastViewer_ != actor)
         {
             clear();
             out_ << "*** Pass the device to " << name << ". Everyone else look away. ***\n";
@@ -156,8 +201,9 @@ namespace poker::cli
 
     void CliApplication::remember(const GameEngine::Events& events)
     {
-        recent_ = renderer_.narrate(events);
-        history_.back().insert(history_.back().end(), recent_.begin(), recent_.end());
+        const auto lines = renderer_.narrate(events);
+        recent_.insert(recent_.end(), lines.begin(), lines.end());
+        history_.back().insert(history_.back().end(), lines.begin(), lines.end());
     }
 
     void CliApplication::showHistory(const HistoryRequest& request)

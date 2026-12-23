@@ -2,6 +2,7 @@ import CardView from './CardView.jsx';
 
 function badges(player, isTurn) {
   const out = [];
+  if (player.bot) out.push(['CPU', 'blind']);
   if (player.isDealer) out.push(['D', 'dealer']);
   if (player.isSmallBlind) out.push(['SB', 'blind']);
   if (player.isBigBlind) out.push(['BB', 'blind']);

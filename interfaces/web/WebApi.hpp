@@ -1,7 +1,10 @@
 #pragma once
 
+#include "Api.hpp"
 #include "GameJournal.hpp"
+#include "IAccounts.hpp"
 
+#include "poker/application/BotPolicyFiles.hpp"
 #include "poker/engine/GameEngine.hpp"
 
 #include <condition_variable>
@@ -17,21 +20,6 @@
 
 namespace poker::web
 {
-    struct ApiRequest
-    {
-        std::string method;                          ///< "GET" or "POST".
-        std::string path;                            ///< For example "/api/games/ab12/action".
-        std::string token;                           ///< The seat token (header X-Player-Token); may be empty.
-        std::string body;                            ///< JSON text; may be empty.
-        std::map<std::string, std::string> query;    ///< Decoded query parameters.
-    };
-
-    struct ApiResponse
-    {
-        int status = 200;
-        std::string body;   ///< Always JSON.
-    };
-
     /// The JSON adapter between a web client and the GameEngine (DECISIONS.md D-24). It formats
     /// engine views and events and passes the client's actions to the engine; it contains no poker
     /// rules. Each seat has an unguessable token, and a request only ever sees that seat's private
@@ -40,7 +28,9 @@ namespace poker::web
     /// With a save directory, games survive a restart (D-27): each accepted move is journalled and
     /// replayed through the engine by the next WebApi made with the same directory.
     ///
-    ///   POST /api/games                  create a game        -> gameId and one token per seat
+    ///   POST /api/games                  create a game        -> gameId and one token per human seat
+    ///                                    "bots":N makes the last N names computer players (D-29),
+    ///                                    which move inside the request that gives them the turn
     ///   GET  /api/games/{id}?since=N     state for the token's seat, plus events after sequence N
     ///                                    with wait=S, the reply is held up to S (max 25) seconds
     ///                                    until there is an event after N (long polling)
@@ -48,6 +38,8 @@ namespace poker::web
     ///   POST /api/games/{id}/start       deal the next hand
     ///   POST /api/games/{id}/action      {"type":"fold|check|call|bet|raise|allin","amount":N}
     ///   POST /api/games/{id}/draw        {"discard":[0,3]}  (positions in the seat's hand, from 0)
+    /// With accounts (D-31), every game request needs a login, the first seat a user opens in a game
+    /// is linked to them, and each finished hand is recorded for the linked users. Without, anyone plays.
     class WebApi
     {
     public:
@@ -56,6 +48,8 @@ namespace poker::web
             std::function<std::uint64_t()> seedSource;   ///< Shuffle seed of each new game.
             std::function<std::string()> tokenSource;    ///< Unguessable ids and tokens.
             std::size_t maxGames = 200;
+            IAccounts* accounts = nullptr;   ///< Not owned; must outlive the WebApi. None: no logins.
+            application::BotPolicies botPolicies;   ///< Trained computer players by variant; rules for the others.
             bool allowClientSeed = false;   ///< For tests only: whoever picks or learns the seed knows every card.
             std::optional<std::filesystem::path> saveDir;   ///< Where games are saved; none if empty.
             std::size_t maxWaiters = 32;   ///< Held requests at once; past this, a wait is answered at once.
@@ -76,6 +70,7 @@ namespace poker::web
             domain::PlayerId id;
             std::string name;
             std::string token;
+            bool bot = false;   ///< Played by the server; its token is never sent to anyone.
         };
 
         struct LogEntry
@@ -93,6 +88,8 @@ namespace poker::web
             std::size_t nextSeq = 1;
             std::string id;
             bool saved = false;   ///< Whether a journal file is being kept.
+            std::map<std::uint32_t, UserId> users = {};               ///< Seats linked to accounts.
+            std::map<std::uint32_t, std::int64_t> chipsAtStart = {};  ///< Stacks before the current hand.
         };
 
         ApiResponse createGame(const ApiRequest& request);
@@ -100,6 +97,9 @@ namespace poker::web
         [[nodiscard]] std::optional<Game> buildGame(const nlohmann::json& settings, std::uint64_t seed, ApiResponse& error) const;
         void restoreAll();
         [[nodiscard]] bool restore(const GameJournal::Saved& saved);
+        void runBots(Game& game);
+        void linkUser(Game& game, const Seat& seat, UserId user);
+        void recordResults(Game& game);
         void journalMove(Game& game, const Seat& seat, const std::string& op, const std::string& body);
         ApiResponse showGame(Game& game, const ApiRequest& request, std::unique_lock<std::mutex>& lock);
         ApiResponse showHistory(const Game& game, const ApiRequest& request) const;
@@ -118,6 +118,7 @@ namespace poker::web
         std::size_t waiters_ = 0;
         std::optional<GameJournal> journal_;
         std::size_t restored_ = 0;
+        bool replaying_ = false;   ///< Saved moves are being replayed, so bots must not add their own.
         std::vector<std::string> unreadable_;
     };
 }

@@ -191,6 +191,7 @@ The game engine must not depend on CLI or GUI implementations.
 | AddressSanitizer           | Memory error detection             |
 | UndefinedBehaviorSanitizer | Undefined behavior detection       |
 | Static analysis tools      | Code quality                       |
+| PostgreSQL (libpq), libsodium | Optional: user accounts and recorded results |
 | nlohmann/json, cpp-httplib | Web API server (header-only, fetched by CMake) |
 | React, Vite, Vitest        | Web client (`interfaces/gui`)      |
 
@@ -281,7 +282,7 @@ Development will proceed incrementally.
 | 8     | Omaha                        | Complete |
 | 9     | Five-Card Draw               | Complete |
 | 10    | GUI interface                | Web client (React) working, shared device or one phone per player; mobile packaging open |
-| 11    | Advanced features and AI     | Started: hand history, saved web games |
+| 11    | Advanced features and AI     | Started: hand history, saved web games, computer players that learn, user accounts |
 | 12    | Network multiplayer          | Future  |
 
 See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for detailed acceptance criteria.
@@ -331,6 +332,7 @@ Every test should pass. A failure is a bug: please report the test name and outp
 ./build/debug/poker_cli --names Ann,Bob,Cy --seed 42     # named players, reproducible shuffles
 ./build/debug/poker_cli --variant omaha --players 3      # Omaha (Pot-Limit by default)
 ./build/debug/poker_cli --variant draw --players 3       # Five-Card Draw (Fixed-Limit)
+./build/debug/poker_cli --players 4 --bots 3             # you against three computer players
 ./build/debug/poker_cli --help                            # every option
 ```
 
@@ -374,6 +376,26 @@ hostname -I                   # Linux: the same
 Open `http://192.168.1.5:8080` (use your own address) in the browser on the computer, create the game there, and send the links. If a phone cannot connect, check that it is on the same Wi-Fi and that your firewall allows the port (change it with `--port 9000`). There is no login besides the per-seat links, so only do this on a network you trust, and keep the links private.
 
 **Add to the home screen.** Open your seat link on the phone, then use the browser's "Add to Home Screen" to get an app icon. The app still needs the running server; there is no offline mode.
+
+**Playing the computer.** Set "Computer players" on the start screen. They move as soon as it is their turn. They are simple opponents and see only their own cards.
+
+**Accounts and recorded results.** With a PostgreSQL database the server asks players to register and log in, and records each hand they play. It needs libpq and libsodium when building (macOS: `brew install postgresql@18 libsodium`; Debian or Ubuntu: `apt install libpq-dev libsodium-dev postgresql`).
+
+```bash
+createdb poker_dev                                  # once; the server creates its tables
+./build/debug/poker_web --db "dbname=poker_dev"
+```
+
+Use `POKER_DATABASE_URL` instead of `--db` if the connection string has a password. "My stats" shows your hands, wins and chips. **The server speaks plain HTTP:** on a shared network, others could read passwords as they are sent, so use a password you use nowhere else, or put the server behind an HTTPS proxy. Without `--db` there are no logins and nothing is recorded. To run the database tests, create an empty database and set `POKER_TEST_DB="dbname=poker_test"` for `ctest`.
+
+**Training the computer.** The computer players can learn by playing against themselves. This takes a few minutes:
+
+```bash
+cmake --preset release && cmake --build --preset release
+./build/release/poker_train                    # writes bot-policies/, prints how each does against the simple bot
+./build/debug/poker_web --bot-policy bot-policies
+./build/debug/poker_cli --players 3 --bots 2 --bot-policy bot-policies
+```
 
 **Resuming.** Reloading the page keeps your seat. By default a game lives in the server's memory, so stopping the server ends all games. Start it with `--save-dir poker-saves` to keep games across restarts. Those files contain every seat's link token and the shuffle seed (enough to work out all the cards), so do not share them.
 
@@ -443,7 +465,7 @@ Still open:
 
 - Web client: offline support (needs HTTPS), Capacitor packaging, animations.
 - Formatting is described in `.clang-format` but not enforced in CI.
-- The rest of Phase 11 (replay, CLI save, AI players, statistics) and network multiplayer (Phase 12).
+- The rest of Phase 11 (replay, CLI save, stronger computer players, statistics) and network multiplayer (Phase 12).
 
 ## 13. Future Possibilities
 

@@ -7,7 +7,7 @@ import { ArtworkContext, useArtworkProbe } from './artwork.js';
 import { api } from './lib/api.js';
 import { nextLines } from './lib/events.js';
 import { errorMessage } from './lib/messages.js';
-import { joinHash, parseJoinHash } from './lib/seat.js';
+import { coverFor, joinHash, parseJoinHash } from './lib/seat.js';
 
 const STORAGE_KEY = 'poker.session';
 const SEAT_KEY = 'poker.seat';
@@ -84,8 +84,7 @@ export default function App() {
   /** After a move: hand the device on if it is someone else's turn now. */
   const afterMove = (state, actorIndex, players = session.players) => {
     ingest(state);
-    const next = state.handInProgress && state.currentPlayer !== null ? seatIndexOf(state.currentPlayer, players) : -1;
-    setCover(next >= 0 && next !== actorIndex ? next : null);
+    setCover(coverFor(state, players, actorIndex));
   };
 
   const leaveSeat = () => {
@@ -102,7 +101,7 @@ export default function App() {
     if (mode === 'phones') {
       // The host plays seat 1 on this device and keeps the other links to hand out.
       const host = { gameId: created.gameId, token: players[0].token };
-      localStorage.setItem(`${INVITES_KEY}.${created.gameId}`, JSON.stringify(players));
+      localStorage.setItem(`${INVITES_KEY}.${created.gameId}`, JSON.stringify(players.filter((p) => !p.bot)));
       localStorage.setItem(SEAT_KEY, JSON.stringify(host));
       window.history.replaceState(null, '', `${window.location.pathname}${joinHash(host.gameId, host.token)}`);
       setSeat(host);
@@ -117,7 +116,7 @@ export default function App() {
     lastSeq.current = 0;
     setViewerIndex(0);
     ingest(started);
-    setCover(seatIndexOf(started.currentPlayer, players));   // always cover the first deal
+    setCover(coverFor(started, players));   // with several humans, always cover the first deal
   };
 
   const dealNext = async () => {
@@ -125,7 +124,7 @@ export default function App() {
     const started = await run(() => api.startHand(session.gameId, token, lastSeq.current));
     if (!started) return;
     ingest(started);
-    setCover(seatIndexOf(started.currentPlayer));
+    setCover(coverFor(started, session.players));
   };
 
   const act = async (action) => {
@@ -157,8 +156,7 @@ export default function App() {
         const state = await api.state(session.gameId, session.players[0].token, 0);
         ingest(state);
         setViewerIndex(0);
-        const next = state.handInProgress ? seatIndexOf(state.currentPlayer) : -1;
-        setCover(next >= 0 ? next : null);
+        setCover(coverFor(state, session.players));
       } catch (e) {
         setError(errorMessage(e.code));
         if (e.code === 'gameNotFound' || e.code === 'unauthorized') forget();

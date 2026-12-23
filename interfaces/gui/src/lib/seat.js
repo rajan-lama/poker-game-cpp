@@ -32,3 +32,13 @@ export function pollDelay({ changed, elapsedMs, hidden }) {
   if (changed || elapsedMs >= 1000) return 0;
   return hidden ? 5000 : 1500;
 }
+
+/**
+ * On a shared device: the index of the player it must be handed to before cards are shown, or null when
+ * none is needed. `actorIndex` is who holds it now (-1 if nobody does). One human needs no handing over.
+ */
+export function coverFor(state, players, actorIndex = -1) {
+  if (players.filter((p) => !p.bot).length < 2 || !state.handInProgress || state.currentPlayer === null) return null;
+  const next = players.findIndex((p) => p.id === state.currentPlayer);
+  return next >= 0 && next !== actorIndex ? next : null;
+}

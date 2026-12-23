@@ -25,6 +25,13 @@ const MESSAGES = {
   invalidConfig: 'These settings are not valid for this variant.',
   invalidAmountField: 'Chip amounts must be whole numbers.',
   tooManyGames: 'The server is full. Try again later.',
+  loginRequired: 'Please log in again.',
+  badCredentials: 'Wrong username or password.',
+  usernameTaken: 'That username is taken.',
+  invalidUsername: 'Use 3 to 24 letters, digits, _ or -.',
+  invalidPassword: 'The password must be 8 to 128 characters.',
+  tooManyAttempts: 'Too many wrong passwords. Wait a minute and try again.',
+  accountsUnavailable: 'Accounts are not available right now. Try again shortly.',
   network: 'Cannot reach the poker server. Is it running?',
 };
 

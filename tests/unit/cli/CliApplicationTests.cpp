@@ -1,4 +1,5 @@
 #include "CliApplication.hpp"
+#include "CliOptions.hpp"
 
 #include "poker/common/SeededRandomProvider.hpp"
 
@@ -437,4 +438,25 @@ TEST(CliApplicationTest, HistoryShowsAnEarlierHandWithoutChangingTheGame)
     EXPECT_NE(text.find("There is no hand 7 yet; this is hand 2."), std::string::npos);
     ASSERT_GE(input.potAtCommand.size(), 6U);
     EXPECT_EQ(input.potAtCommand[2], input.potAtCommand[5]);
+}
+
+TEST(CliApplicationTest, OneHumanPlaysBotsWithoutHandoversOrSeeingTheirCards)
+{
+    GameEngine engine = makeEngine(21);
+    ScriptedInput input(engine);
+    input.moreHands = 2;
+    std::ostringstream out;
+    EXPECT_EQ(CliApplication(engine, input, out, false, {PlayerId(2), PlayerId(3)}).run(), 0);
+
+    EXPECT_TRUE(input.handovers.empty());
+    EXPECT_GE(engine.publicView().handNumber, 1U);
+    EXPECT_EQ(engine.phase(), GamePhase::Completed);
+    EXPECT_EQ(out.str().find("Pass the device to"), std::string::npos);
+}
+
+TEST(CliOptionsBotTest, AtLeastOnePlayerStaysHuman)
+{
+    EXPECT_EQ(parseOptions({"--players", "3", "--bots", "2"}).value().bots, 2U);
+    EXPECT_FALSE(parseOptions({"--players", "3", "--bots", "3"}));
+    EXPECT_FALSE(parseOptions({"--bots", "x"}));
 }

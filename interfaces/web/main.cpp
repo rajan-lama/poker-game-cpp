@@ -2,10 +2,16 @@
 // By default it listens on 127.0.0.1 only (DECISIONS.md D-24).
 
 #include "WebApi.hpp"
+#ifdef POKER_HAS_ACCOUNTS
+#include "AccountService.hpp"
+#include "PostgresUserStore.hpp"
+#endif
 
 #include <httplib.h>
 
 #include <charconv>
+#include <cstdlib>
+#include <memory>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -17,11 +23,14 @@ namespace
 
     void usage()
     {
-        std::cout << "Usage: poker_web [--host H] [--port N] [--static DIR] [--save-dir DIR]\n"
+        std::cout << "Usage: poker_web [--host H] [--port N] [--static DIR] [--save-dir DIR] [--bot-policy DIR] [--db CONNECTION]\n"
                      "  --host H     Address to listen on (default 127.0.0.1; use 0.0.0.0 for other devices on your network).\n"
                      "  --port N     Port (default 8080).\n"
                      "  --static DIR The built React client (default: interfaces/gui/dist).\n"
-                     "  --save-dir DIR  Keep games in DIR so they survive a restart (off by default).\n";
+                     "  --save-dir DIR  Keep games in DIR so they survive a restart (off by default).\n"
+                     "  --bot-policy DIR  Use computer players trained by poker_train.\n"
+                     "  --db CONNECTION  Require accounts, stored in PostgreSQL (e.g. \"dbname=poker_dev\").\n"
+                     "                   POKER_DATABASE_URL does the same and keeps a password off the command line.\n";
     }
 }
 
@@ -31,6 +40,8 @@ int main(int argc, char** argv)
     int port = 8080;
     std::filesystem::path staticDir = POKER_GUI_DIST_DIR;
     poker::web::WebApi::Options options;
+    const char* fromEnvironment = std::getenv("POKER_DATABASE_URL");
+    std::string database = fromEnvironment != nullptr ? fromEnvironment : "";
 
     for (int i = 1; i < argc; ++i)
     {
@@ -40,7 +51,13 @@ int main(int argc, char** argv)
         const std::string value = argv[++i];
         if (arg == "--host") { host = value; }
         else if (arg == "--static") { staticDir = value; }
+        else if (arg == "--db") { database = value; }
         else if (arg == "--save-dir") { options.saveDir = value; }
+        else if (arg == "--bot-policy")
+        {
+            options.botPolicies = poker::application::loadBotPolicies(value);
+            std::cout << "Loaded " << options.botPolicies.size() << " trained computer player(s) from " << value << ".\n";
+        }
         else if (arg == "--port")
         {
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), port);
@@ -53,6 +70,31 @@ int main(int argc, char** argv)
         else { std::cerr << "Unknown option " << arg << "\n"; usage(); return 2; }
     }
 
+#ifdef POKER_HAS_ACCOUNTS
+    std::unique_ptr<poker::web::PostgresUserStore> store;
+    std::unique_ptr<poker::web::AccountService> accounts;
+    if (!database.empty())
+    {
+        try
+        {
+            store = std::make_unique<poker::web::PostgresUserStore>(database);
+            accounts = std::make_unique<poker::web::AccountService>(*store);
+        }
+        catch (const std::exception& e)
+        {
+            std::cerr << "Accounts could not start: " << e.what() << "\n";
+            return 1;
+        }
+        options.accounts = accounts.get();
+        std::cout << "Accounts are on.\n";
+    }
+#else
+    if (!database.empty())
+    {
+        std::cerr << "This poker_web was built without accounts (libpq and libsodium were not found).\n";
+        return 2;
+    }
+#endif
     const bool saving = options.saveDir.has_value();
     poker::web::WebApi api(std::move(options));
     if (saving)
@@ -72,6 +114,7 @@ int main(int argc, char** argv)
         in.path = request.path;
         in.token = request.get_header_value("X-Player-Token");
         in.body = request.body;
+        in.session = request.get_header_value("X-Session-Token");
         for (const auto& [key, value] : request.params) { in.query[key] = value; }
         const poker::web::ApiResponse out = api.handle(in);
         response.status = out.status;

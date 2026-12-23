@@ -790,6 +790,10 @@ Implemented operations (`interfaces/cli/IPlayerInput.hpp`):
 
 `StdinPlayerInput` reads a stream; tests use scripted implementations.
 
+### Computer player (`application`)
+
+`chooseBotMove(PlayerGameView, GameVariant)` returns an `engine::ActionKind` or a `BotDraw`. It is a free function with no state (DECISIONS.md D-29); the CLI and `WebApi` apply the move through the engine like a human's. `BotPolicy` holds what `trainPolicy` learned by self-play (D-30) and, when given, chooses the betting moves.
+
 ## 10.3 CLI Implementation
 
 Implemented in `interfaces/cli/` as the library `poker_cli_lib` (namespace `poker::cli`) plus the thin executable `poker_cli`. The engine is the only owner of rules; the CLI prints, reads, and forwards actions. `IGameView` as a separate interface was not needed for one front end; it is introduced if the GUI needs to share a contract.

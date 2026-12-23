@@ -38,6 +38,8 @@ namespace poker::cli
         return "Usage: poker_cli [options]\n"
                "  --players N          Number of players, 2 to 9 (default 4).\n"
                "  --names A,B,C        Player names, comma separated (also sets the player count).\n"
+               "  --bots N             Make the last N players computer players; at least one stays human (default 0).\n"
+               "  --bot-policy DIR     Use computer players trained by poker_train.\n"
                "  --seed N             Reproducible shuffles (omit for a random seed, which is printed).\n"
                "  --chips N            Starting chips per player (default 1000).\n"
                "  --small-blind N      Small blind (default 5).\n"
@@ -64,7 +66,7 @@ namespace poker::cli
 
             const bool known = arg == "--players" || arg == "--names" || arg == "--seed" || arg == "--chips" ||
                                arg == "--small-blind" || arg == "--big-blind" || arg == "--ante" ||
-                               arg == "--variant" || arg == "--structure";
+                               arg == "--variant" || arg == "--structure" || arg == "--bots" || arg == "--bot-policy";
             if (!known) { return R::failure("Unknown option '" + std::string(arg) + "'.\n\n" + usageText()); }
             if (i + 1 >= args.size()) { return R::failure("Option '" + std::string(arg) + "' needs a value."); }
             const std::string_view value = args[++i];
@@ -88,6 +90,13 @@ namespace poker::cli
                     if (name.empty()) { return R::failure("--names cannot contain an empty name."); }
                 }
             }
+            else if (arg == "--bots")
+            {
+                const auto n = parseNumber<std::size_t>(value);
+                if (!n) { return bad(); }
+                options.bots = *n;
+            }
+            else if (arg == "--bot-policy") { options.botPolicyDir = value; }
             else if (arg == "--seed")
             {
                 const auto n = parseNumber<std::uint64_t>(value);
@@ -131,6 +140,10 @@ namespace poker::cli
             {
                 return R::failure("Between 2 and 9 names are needed.");
             }
+        }
+        if (options.bots >= options.players)
+        {
+            return R::failure("--bots must be fewer than the number of players: at least one player is human.");
         }
         return R::success(std::move(options));
     }

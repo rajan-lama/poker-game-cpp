@@ -43,6 +43,9 @@ Thumbs.db
 # Saved games (poker_web --save-dir): they contain seat tokens and shuffle seeds
 /poker-saves/
 
+# Trained computer players (poker_train)
+/bot-policies/
+
 # Temporary files
 *.tmp
 *.swp

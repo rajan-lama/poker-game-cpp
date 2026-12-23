@@ -627,3 +627,61 @@ TEST(WebApiCreateTest, ByDefaultAClientCannotChooseOrLearnTheShuffle)
     ASSERT_EQ(created.status, 201) << created.body;
     EXPECT_FALSE(parse(created).contains("seed"));
 }
+
+TEST(WebApiBotTest, BotsGetNoTokenAndPlayUntilItIsAHumansTurn)
+{
+    WebApi api = makeApi();
+    const auto response = call(api, "POST", "/api/games", "", R"({"names":["Ann","Bot 1","Bot 2"],"bots":2,"seed":7})");
+    ASSERT_EQ(response.status, 201) << response.body;
+    const json data = parse(response);
+    EXPECT_TRUE(data["players"][0].contains("token"));
+    for (std::size_t i = 1; i < 3; ++i)
+    {
+        EXPECT_FALSE(data["players"][i].contains("token"));
+        EXPECT_EQ(data["players"][i]["bot"], true);
+    }
+    const Created game{data["gameId"], {data["players"][0]["token"]}, {"Ann"}};
+    for (int hand = 0; hand < 5 && !state(api, game, 0)["sessionOver"].get<bool>(); ++hand)
+    {
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+        for (int guard = 0; guard < 50; ++guard)
+        {
+            const json view = state(api, game, 0);
+            if (!view["handInProgress"].get<bool>()) { break; }
+            ASSERT_EQ(view["currentPlayer"], 1) << "a bot's turn must never be left waiting";
+            ASSERT_EQ(call(api, "POST", gamePath(game, "/action"), game.tokens[0],
+                           view["you"]["legalActions"]["canCheck"].get<bool>() ? R"({"type":"check"})" : R"({"type":"call"})")
+                          .status,
+                      200);
+        }
+        EXPECT_FALSE(state(api, game, 0)["handInProgress"].get<bool>());
+    }
+}
+
+TEST(WebApiBotTest, AtLeastOneSeatMustBeHuman)
+{
+    WebApi api = makeApi();
+    for (const char* body : {R"({"names":["A","B"],"bots":2})", R"({"names":["A","B"],"bots":-1})", R"({"names":["A","B"],"bots":"one"})"})
+    {
+        EXPECT_EQ(call(api, "POST", "/api/games", "", body).status, 400) << body;
+    }
+}
+
+TEST(WebApiSaveTest, AGameWithBotsIsRestoredMoveForMove)
+{
+    const SaveDir dir;
+    Created game;
+    json before;
+    {
+        WebApi api = dir.open();
+        const auto response = call(api, "POST", "/api/games", "", R"({"variant":"draw","names":["Ann","B1","B2"],"bots":2,"seed":4})");
+        ASSERT_EQ(response.status, 201) << response.body;
+        const json data = parse(response);
+        game = Created{data["gameId"], {data["players"][0]["token"]}, {"Ann"}};
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+        before = state(api, game, 0);
+    }
+    WebApi again = dir.open();
+    EXPECT_EQ(again.restoredGames(), 1U);
+    EXPECT_EQ(state(again, game, 0), before);
+}

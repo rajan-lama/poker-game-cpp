@@ -155,3 +155,18 @@ describe('hand history', () => {
     expect(result[1].lines).toHaveLength(3);
   });
 });
+
+import { coverFor } from './seat.js';
+
+describe('handing over a shared device', () => {
+  const state = { handInProgress: true, currentPlayer: 2 };
+  const humans = [{ id: 1 }, { id: 2 }, { id: 3, bot: true }];
+  it('covers when another human is up, and not otherwise', () => {
+    expect(coverFor(state, humans, 0)).toBe(1);
+    expect(coverFor(state, humans, 1)).toBeNull();
+    expect(coverFor({ handInProgress: false, currentPlayer: null }, humans)).toBeNull();
+  });
+  it('never covers when only one player is human', () => {
+    expect(coverFor({ handInProgress: true, currentPlayer: 1 }, [{ id: 1 }, { id: 2, bot: true }])).toBeNull();
+  });
+});

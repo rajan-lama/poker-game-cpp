@@ -108,3 +108,8 @@ legend { padding: 0 6px; color: var(--muted); }
 .invites li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .invites .btn { flex: none; }
 .invites code { background: #00000055; padding: 1px 5px; border-radius: 4px; }
+
+/* accounts */
+.setup select, .field select { min-height: 44px; border-radius: 10px; border: 1px solid #ffffff44; background: #00000033; color: var(--ink); font-size: 1rem; padding: 0 10px; }
+.seat-bar { flex-wrap: wrap; }
+.seat-bar .stats { flex-basis: 100%; margin-top: 0; }

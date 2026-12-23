@@ -5,10 +5,12 @@
 #include "CliOptions.hpp"
 #include "StdinPlayerInput.hpp"
 
+#include "poker/application/BotPolicyFiles.hpp"
 #include "poker/common/SeededRandomProvider.hpp"
 
 #include <iostream>
 #include <memory>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -43,6 +45,21 @@ int main(int argc, char** argv)
 
     std::cout << "Seed: " << *options.seed << "   (rerun with --seed " << *options.seed << " for the same shuffles)\n";
     cli::StdinPlayerInput input(std::cin, std::cout);
-    cli::CliApplication app(engine.value(), input, std::cout, options.clearScreen);
+    std::set<domain::PlayerId> bots;
+    const auto seats = cli::toRegistrations(options);
+    for (std::size_t i = seats.size() - options.bots; i < seats.size(); ++i) { bots.insert(seats[i].id); }
+    std::optional<application::BotPolicy> policy;
+    if (!options.botPolicyDir.empty())
+    {
+        const auto policies = application::loadBotPolicies(options.botPolicyDir);
+        const auto found = policies.find(options.variant);
+        if (found == policies.end())
+        {
+            std::cerr << "No trained computer player for this game in " << options.botPolicyDir << " (run poker_train).\n";
+            return 2;
+        }
+        policy = found->second;
+    }
+    cli::CliApplication app(engine.value(), input, std::cout, options.clearScreen, std::move(bots), std::move(policy));
     return app.run();
 }

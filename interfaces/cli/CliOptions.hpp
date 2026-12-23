@@ -14,6 +14,8 @@ namespace poker::cli
     struct CliOptions
     {
         std::size_t players = 4;
+        std::string botPolicyDir;   ///< Trained computer players; empty: the rule-based ones.
+        std::size_t bots = 0;   ///< The last this many seats are computer players.
         std::optional<std::uint64_t> seed;
         std::int64_t startingChips = 1000;
         std::int64_t smallBlind = 5;

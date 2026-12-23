@@ -78,6 +78,10 @@ endfunction()
 # --------------------------------------------------
 
 add_library(poker_core
+    src/application/BotPlayer.cpp
+    src/application/BotPolicy.cpp
+    src/application/BotPolicyFiles.cpp
+    src/application/BotTrainer.cpp
     src/common/SeededRandomProvider.cpp
     src/domain/Card.cpp
     src/domain/ChipAmount.cpp
@@ -129,6 +133,11 @@ target_link_libraries(poker_cli_lib PUBLIC Poker::Core)
 poker_enable_warnings(poker_cli_lib)
 poker_enable_sanitizers(poker_cli_lib)
 
+add_executable(poker_train interfaces/train/main.cpp)
+target_link_libraries(poker_train PRIVATE Poker::Core)
+poker_enable_warnings(poker_train)
+poker_enable_sanitizers(poker_train)
+
 add_executable(poker_cli
     interfaces/cli/main.cpp
 )
@@ -179,6 +188,29 @@ if(POKER_BUILD_WEB)
     target_link_libraries(poker_web PRIVATE Threads::Threads)
     poker_enable_warnings(poker_web)
     poker_enable_sanitizers(poker_web)
+
+    # Accounts (DECISIONS.md D-31) need libpq and libsodium. Without them everything else still builds.
+    option(POKER_BUILD_ACCOUNTS "Build user accounts (needs libpq and libsodium)" ON)
+    if(POKER_BUILD_ACCOUNTS)
+        find_path(LIBPQ_INCLUDE_DIR libpq-fe.h HINTS /opt/homebrew/opt/libpq/include /usr/local/opt/libpq/include PATH_SUFFIXES postgresql)
+        find_library(LIBPQ_LIBRARY pq HINTS /opt/homebrew/opt/libpq/lib /usr/local/opt/libpq/lib)
+        find_path(SODIUM_INCLUDE_DIR sodium.h HINTS /opt/homebrew/opt/libsodium/include /usr/local/opt/libsodium/include)
+        find_library(SODIUM_LIBRARY sodium HINTS /opt/homebrew/opt/libsodium/lib /usr/local/opt/libsodium/lib)
+        if(LIBPQ_INCLUDE_DIR AND LIBPQ_LIBRARY AND SODIUM_INCLUDE_DIR AND SODIUM_LIBRARY)
+            add_library(poker_accounts_lib STATIC interfaces/web/AccountService.cpp interfaces/web/PostgresUserStore.cpp)
+            target_include_directories(poker_accounts_lib SYSTEM PRIVATE ${LIBPQ_INCLUDE_DIR} ${SODIUM_INCLUDE_DIR})
+            # Headers only from the web adapter: its library is linked by the programs themselves.
+            target_include_directories(poker_accounts_lib PUBLIC interfaces/web)
+            target_include_directories(poker_accounts_lib SYSTEM PUBLIC ${nlohmann_json_SOURCE_DIR}/include)
+            target_link_libraries(poker_accounts_lib PRIVATE ${LIBPQ_LIBRARY} ${SODIUM_LIBRARY})
+            poker_enable_warnings(poker_accounts_lib)
+            poker_enable_sanitizers(poker_accounts_lib)
+            target_link_libraries(poker_web PRIVATE poker_accounts_lib)
+            target_compile_definitions(poker_web PRIVATE POKER_HAS_ACCOUNTS)
+        else()
+            message(STATUS "libpq or libsodium not found: building without accounts")
+        endif()
+    endif()
 endif()
 
 # --------------------------------------------------
@@ -202,6 +234,8 @@ if(POKER_BUILD_TESTS)
     FetchContent_MakeAvailable(googletest)
 
     add_executable(poker_tests
+        tests/unit/application/BotPlayerTests.cpp
+        tests/unit/application/BotPolicyTests.cpp
         tests/unit/cli/ActionParserTests.cpp
         tests/unit/cli/CliApplicationTests.cpp
         tests/unit/cli/CliOptionsTests.cpp
@@ -248,6 +282,10 @@ if(POKER_BUILD_TESTS)
     if(POKER_BUILD_WEB)
         target_sources(poker_tests PRIVATE tests/unit/web/WebApiTests.cpp)
         target_link_libraries(poker_tests PRIVATE poker_web_lib)
+        if(TARGET poker_accounts_lib)
+            target_sources(poker_tests PRIVATE tests/unit/web/AccountTests.cpp)
+            target_link_libraries(poker_tests PRIVATE poker_accounts_lib)
+        endif()
     endif()
 
     poker_enable_warnings(poker_tests)
