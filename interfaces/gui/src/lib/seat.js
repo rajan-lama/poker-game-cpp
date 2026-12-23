@@ -21,7 +21,14 @@ export function isLocalHost(hostname) {
   return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
 }
 
-/** How long to wait before the next poll: quick while the tab is visible, slow when hidden. */
-export function pollDelay(hidden) {
+/** Seconds the server is asked to hold a state request while nothing changes. */
+export const LONG_POLL_SECONDS = 25;
+
+/**
+ * How long to pause before the next poll. A reply that brought news, or that the server held, is followed at once.
+ * A quick reply with nothing new means the server did not hold it, so pause: less when the tab is visible.
+ */
+export function pollDelay({ changed, elapsedMs, hidden }) {
+  if (changed || elapsedMs >= 1000) return 0;
   return hidden ? 5000 : 1500;
 }

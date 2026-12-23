@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <set>
+#include <thread>
 
 using namespace poker::web;
 using nlohmann::json;
@@ -381,4 +383,64 @@ TEST(WebApiSessionTest, ASessionEndsWhenOnePlayerHasAllTheChips)
     }
     ASSERT_TRUE(over);
     EXPECT_EQ(parse(call(api, "POST", gamePath(game, "/start"), game.tokens[0]))["error"]["code"], "sessionOver");
+}
+
+TEST(WebApiWaitTest, AHeldRequestIsAnsweredAsSoonAsSomethingHappens)
+{
+    WebApi api = makeApi();
+    const Created game = create(api, holdemBody());
+
+    const auto begun = std::chrono::steady_clock::now();
+    json seen;
+    std::thread waiter([&] { seen = state(api, game, 1, {{"since", "0"}, {"wait", "20"}}); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+    waiter.join();
+
+    EXPECT_LT(std::chrono::steady_clock::now() - begun, std::chrono::seconds(10));
+    EXPECT_EQ(seen["hand"], 1);
+    EXPECT_GT(seen["lastSeq"].get<std::size_t>(), 0U);
+}
+
+TEST(WebApiWaitTest, AnswersAtOnceWhenThereIsAlreadyNews)
+{
+    WebApi api = makeApi();
+    const Created game = create(api, holdemBody());
+    ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+
+    const auto begun = std::chrono::steady_clock::now();
+    EXPECT_EQ(state(api, game, 0, {{"since", "0"}, {"wait", "20"}})["hand"], 1);
+    EXPECT_LT(std::chrono::steady_clock::now() - begun, std::chrono::seconds(10));
+}
+
+TEST(WebApiWaitTest, GivesUpAfterTheWaitWithNothingNew)
+{
+    WebApi api = makeApi();
+    const Created game = create(api, holdemBody());
+
+    const auto begun = std::chrono::steady_clock::now();
+    const json view = state(api, game, 0, {{"wait", "1"}});
+    EXPECT_GE(std::chrono::steady_clock::now() - begun, std::chrono::milliseconds(900));
+    EXPECT_TRUE(view["log"].empty());
+}
+
+TEST(WebApiWaitTest, DoesNotHoldRequestsPastTheLimit)
+{
+    WebApi::Options options;
+    options.maxWaiters = 0;
+    WebApi api(std::move(options));
+    const Created game = create(api, holdemBody());
+
+    const auto begun = std::chrono::steady_clock::now();
+    state(api, game, 0, {{"wait", "20"}});
+    EXPECT_LT(std::chrono::steady_clock::now() - begun, std::chrono::seconds(10));
+}
+
+TEST(WebApiWaitTest, RejectsBadWaitsAndUnknownTokensWithoutHolding)
+{
+    WebApi api = makeApi();
+    const Created game = create(api, holdemBody());
+
+    EXPECT_EQ(call(api, "GET", gamePath(game), game.tokens[0], "", {{"wait", "soon"}}).status, 400);
+    EXPECT_EQ(call(api, "GET", gamePath(game), "nobody", "", {{"wait", "20"}}).status, 401);
 }

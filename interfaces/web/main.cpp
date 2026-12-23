@@ -13,6 +13,7 @@
 namespace
 {
     constexpr std::size_t MAX_BODY_BYTES = 16 * 1024;
+    constexpr std::size_t SERVER_THREADS = 64;   // well above WebApi's held-request limit, so moves always get through
 
     void usage()
     {
@@ -52,6 +53,9 @@ int main(int argc, char** argv)
     poker::web::WebApi api;
     httplib::Server server;
     server.set_payload_max_length(MAX_BODY_BYTES);
+    server.new_task_queue = [] { return new httplib::ThreadPool(SERVER_THREADS); };
+
+    server.set_file_extension_and_mimetype_mapping("webmanifest", "application/manifest+json");
 
     const auto handle = [&api](const httplib::Request& request, httplib::Response& response) {
         poker::web::ApiRequest in;

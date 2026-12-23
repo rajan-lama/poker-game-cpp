@@ -2,6 +2,7 @@
 
 #include "poker/engine/GameEngine.hpp"
 
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -36,6 +37,8 @@ namespace poker::web
     ///
     ///   POST /api/games                  create a game        -> gameId and one token per seat
     ///   GET  /api/games/{id}?since=N     state for the token's seat, plus events after sequence N
+    ///                                    with wait=S, the reply is held up to S (max 25) seconds
+    ///                                    until there is an event after N (long polling)
     ///   POST /api/games/{id}/start       deal the next hand
     ///   POST /api/games/{id}/action      {"type":"fold|check|call|bet|raise|allin","amount":N}
     ///   POST /api/games/{id}/draw        {"discard":[0,3]}  (positions in the seat's hand, from 0)
@@ -47,6 +50,7 @@ namespace poker::web
             std::function<std::uint64_t()> seedSource;   ///< Shuffle seed when the request gives none.
             std::function<std::string()> tokenSource;    ///< Unguessable ids and tokens.
             std::size_t maxGames = 200;
+            std::size_t maxWaiters = 32;   ///< Held requests at once; past this, a wait is answered at once.
         };
 
         WebApi();
@@ -78,7 +82,7 @@ namespace poker::web
         };
 
         ApiResponse createGame(const ApiRequest& request);
-        ApiResponse showGame(Game& game, const ApiRequest& request);
+        ApiResponse showGame(Game& game, const ApiRequest& request, std::unique_lock<std::mutex>& lock);
         ApiResponse startHand(Game& game, const ApiRequest& request);
         ApiResponse act(Game& game, const ApiRequest& request);
         ApiResponse draw(Game& game, const ApiRequest& request);
@@ -90,5 +94,7 @@ namespace poker::web
         Options options_;
         std::map<std::string, Game> games_;
         std::mutex mutex_;
+        std::condition_variable changed_;   ///< Signalled whenever a game's log grows.
+        std::size_t waiters_ = 0;
     };
 }

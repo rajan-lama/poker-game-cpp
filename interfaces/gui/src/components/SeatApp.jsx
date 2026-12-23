@@ -4,11 +4,11 @@ import Table from './Table.jsx';
 import { api } from '../lib/api.js';
 import { nextLines } from '../lib/events.js';
 import { errorMessage } from '../lib/messages.js';
-import { pollDelay } from '../lib/seat.js';
+import { LONG_POLL_SECONDS, pollDelay } from '../lib/seat.js';
 
 const FATAL = new Set(['unauthorized', 'gameNotFound']);
 
-/** One player on their own device. It polls the server for changes and never shows anyone else's cards. */
+/** One player on their own device. It long-polls the server for changes and never shows anyone else's cards. */
 export default function SeatApp({ gameId, token, invites, onLeave }) {
   const [view, setView] = useState(null);
   const [lines, setLines] = useState([]);
@@ -28,28 +28,42 @@ export default function SeatApp({ gameId, token, invites, onLeave }) {
     setLines((current) => nextLines(current, state));
   }, []);
 
-  // The poll loop: one request at a time, quick while visible, slow while hidden, stopped for good if the seat is invalid.
+  // The poll loop: one held request at a time, stopped for good if the seat is invalid.
   useEffect(() => {
     let stopped = false;
     let timer = null;
+    let joined = false;
+    const abort = new AbortController();
     const tick = async () => {
+      const since = lastSeq.current;
+      const started = Date.now();
+      let changed = false;
       try {
-        ingest(await api.state(gameId, token, lastSeq.current));
-        if (!stopped) setOnline(true);
+        // The first request must answer at once, so it asks for no wait.
+        const state = await api.state(gameId, token, since, { wait: joined ? LONG_POLL_SECONDS : 0, signal: abort.signal });
+        if (stopped) return;
+        changed = !joined || state.lastSeq > since;
+        joined = true;
+        ingest(state);
+        setOnline(true);
       } catch (e) {
         if (FATAL.has(e.code)) {
           stopped = true;
           setFatal(e.code);
           return;
         }
-        if (!stopped) setOnline(false);
+        if (stopped) return;
+        setOnline(false);
+        timer = setTimeout(tick, pollDelay({ changed: false, elapsedMs: 0, hidden: document.hidden }));
+        return;
       }
-      if (!stopped) timer = setTimeout(tick, pollDelay(document.hidden));
+      if (!stopped) timer = setTimeout(tick, pollDelay({ changed, elapsedMs: Date.now() - started, hidden: document.hidden }));
     };
     tick();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      abort.abort();
     };
   }, [gameId, token, ingest]);
 

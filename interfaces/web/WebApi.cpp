@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <random>
 #include <variant>
 
@@ -15,6 +16,7 @@ namespace poker::web
     namespace
     {
         constexpr std::size_t MAX_NAME_LENGTH = 24;
+        constexpr std::size_t MAX_WAIT_SECONDS = 25;
 
         template <class... Ts>
         struct Overloaded : Ts...
@@ -260,16 +262,16 @@ namespace poker::web
             return parsed;
         }
 
-        /// The optional ?since=N cursor: events with a higher sequence number are returned. Empty on bad input.
-        std::optional<std::size_t> sinceOf(const ApiRequest& request)
+        /// An optional whole-number query parameter; 0 when absent, empty on bad input.
+        std::optional<std::size_t> numberOf(const ApiRequest& request, const char* name)
         {
-            std::size_t since = 0;
-            const auto it = request.query.find("since");
-            if (it == request.query.end()) { return since; }
+            std::size_t number = 0;
+            const auto it = request.query.find(name);
+            if (it == request.query.end()) { return number; }
             const auto& text = it->second;
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), since);
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
             if (error != std::errc{} || end != text.data() + text.size()) { return std::nullopt; }
-            return since;
+            return number;
         }
 
         /// "/api/games/abc/action" -> {"abc", "action"}.
@@ -311,7 +313,7 @@ namespace poker::web
 
     ApiResponse WebApi::handle(const ApiRequest& request)
     {
-        const std::lock_guard<std::mutex> lock(mutex_);
+        std::unique_lock<std::mutex> lock(mutex_);
 
         if (request.path == "/api/games")
         {
@@ -327,7 +329,7 @@ namespace poker::web
         if (route.action.empty())
         {
             if (request.method != "GET") { return failure(405, "methodNotAllowed", "Use GET."); }
-            return showGame(game, request);
+            return showGame(game, request, lock);
         }
         if (request.method != "POST") { return failure(405, "methodNotAllowed", "Use POST."); }
         if (route.action == "start") { return startHand(game, request); }
@@ -492,12 +494,22 @@ namespace poker::web
                     {"lastSeq", last}};
     }
 
-    ApiResponse WebApi::showGame(Game& game, const ApiRequest& request)
+    ApiResponse WebApi::showGame(Game& game, const ApiRequest& request, std::unique_lock<std::mutex>& lock)
     {
         const Seat* seat = authenticate(game, request);
         if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
-        const auto since = sinceOf(request);
+        const auto since = numberOf(request, "since");
         if (!since) { return failure(400, "invalidSince", "since must be a number."); }
+        const auto wait = numberOf(request, "wait");
+        if (!wait) { return failure(400, "invalidWait", "wait must be a number of seconds."); }
+        if (*wait > 0 && waiters_ < options_.maxWaiters)
+        {
+            // Releases the lock while waiting. Games are never removed, so `game` and `seat` stay valid.
+            ++waiters_;
+            changed_.wait_for(lock, std::chrono::seconds(std::min(*wait, MAX_WAIT_SECONDS)),
+                              [&] { return game.nextSeq - 1 > *since; });
+            --waiters_;
+        }
         return reply(200, stateFor(game, *seat, *since));
     }
 
@@ -509,13 +521,14 @@ namespace poker::web
         {
             game.log.push_back({game.nextSeq++, event.recipient, eventJson(event.data)});
         }
+        changed_.notify_all();   // held requests read the state once the caller releases the lock
     }
 
     ApiResponse WebApi::startHand(Game& game, const ApiRequest& request)
     {
         const Seat* seat = authenticate(game, request);
         if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
-        const auto since = sinceOf(request);
+        const auto since = numberOf(request, "since");
         if (!since) { return failure(400, "invalidSince", "since must be a number."); }
         auto started = game.engine.startHand();
         if (!started)
@@ -531,7 +544,7 @@ namespace poker::web
     {
         const Seat* seat = authenticate(game, request);
         if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
-        const auto since = sinceOf(request);
+        const auto since = numberOf(request, "since");
         if (!since) { return failure(400, "invalidSince", "since must be a number."); }
         const auto body = parseBody(request.body);
         if (!body) { return failure(400, "invalidJson", "The request body must be a JSON object."); }
@@ -564,7 +577,7 @@ namespace poker::web
     {
         const Seat* seat = authenticate(game, request);
         if (seat == nullptr) { return failure(401, "unauthorized", "Missing or unknown player token."); }
-        const auto since = sinceOf(request);
+        const auto since = numberOf(request, "since");
         if (!since) { return failure(400, "invalidSince", "since must be a number."); }
         const auto body = parseBody(request.body);
         if (!body) { return failure(400, "invalidJson", "The request body must be a JSON object."); }

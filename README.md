@@ -5,7 +5,7 @@ A modular, extensible, multi-variant poker game engine built with modern C++.
 [![Language](https://img.shields.io/badge/Language-C%2B%2B20-blue.svg)](https://isocpp.org/)
 [![Build](https://img.shields.io/badge/Build-CMake-green.svg)](https://cmake.org/)
 [![Testing](https://img.shields.io/badge/Testing-GoogleTest-orange.svg)](https://google.github.io/googletest/)
-[![Status](https://img.shields.io/badge/Status-Documentation%20Phase-yellow.svg)]()
+[![Status](https://img.shields.io/badge/Status-Playable-brightgreen.svg)]()
 
 ## 1. Overview
 
@@ -361,7 +361,7 @@ It prints `Poker server on http://127.0.0.1:8080`. Leave this terminal open; pre
 **3. Open <http://127.0.0.1:8080> in a browser and choose how to play:**
 
 - **One shared device.** Pick the game, the number of players and their names, keep "One shared device", and press **Deal**. After every move a "Pass the device to ..." screen hides the cards until the next player taps it.
-- **Each player on their own phone.** Pick "Each player on their own phone" and press **Create game**. You get an **Invite players** list with one personal link per player. Send each player their link; it opens their seat, and the server only ever shows them their own cards. When everyone has joined, press **Deal first hand** on your screen. Screens update by themselves every second or two, and a phone's title shows "Your turn" when it is its player's move. For the links to work on other phones, see the next part.
+- **Each player on their own phone.** Pick "Each player on their own phone" and press **Create game**. You get an **Invite players** list with one personal link per player. Send each player their link; it opens their seat, and the server only ever shows them their own cards. When everyone has joined, press **Deal first hand** on your screen. Screens update by themselves as soon as someone moves, and a phone's title shows "Your turn" when it is its player's move. For the links to work on other phones, see the next part.
 
 **Playing on other phones (same Wi-Fi).** Phones cannot reach `127.0.0.1`, which always means "this device". Start the server so it listens on your network, and open it from your computer using its network address:
 
@@ -372,6 +372,8 @@ hostname -I                   # Linux: the same
 ```
 
 Open `http://192.168.1.5:8080` (use your own address) in the browser on the computer, create the game there, and send the links. If a phone cannot connect, check that it is on the same Wi-Fi and that your firewall allows the port (change it with `--port 9000`). There is no login besides the per-seat links, so only do this on a network you trust, and keep the links private.
+
+**Add to the home screen.** Open your seat link on the phone, then use the browser's "Add to Home Screen" to get an app icon. The app still needs the running server; there is no offline mode.
 
 **Resuming.** Reloading the page keeps your seat. A game lives in the server's memory, so stopping the server ends all games.
 
@@ -435,25 +437,13 @@ Private cards, player actions, and game state must be exposed only to the approp
 
 ## 12. Current Project Status
 
-<details>
-<summary>Documentation phase</summary>
+Phases 0 to 9 are complete: Texas Hold'em, Omaha and Five-Card Draw are playable in the terminal, with automated tests. Phase 10 has a first version, the React web client.
 
-The project currently has a documented design covering:
+Still open:
 
-- Product requirements.
-- Game rules.
-- Architecture.
-- Class responsibilities.
-- Testing strategy.
-- Development roadmap.
-- Coding-agent guidelines.
-- Confirmed decision log (DECISIONS.md).
-
-No C++ implementation is claimed to be complete.
-
-The next milestone is Phase 1: Card, Deck, `Result`, and the injectable random provider, with tests.
-
-</details>
+- Web client: offline support (needs HTTPS), Capacitor packaging, animations.
+- Formatting is described in `.clang-format` but not enforced in CI.
+- Advanced features and AI (Phase 11) and network multiplayer (Phase 12).
 
 ## 13. Future Possibilities
 

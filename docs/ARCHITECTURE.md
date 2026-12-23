@@ -571,7 +571,7 @@ Responsibilities:
 - Display betting controls.
 - Present game events.
 
-In the first GUI version (DECISIONS.md D-24) the GUI is a React single-page app in `interfaces/gui/`. It never links the engine; it talks JSON to `interfaces/web/`, a C++ adapter (`WebApi`) plus an HTTP server (`poker_web`) that owns the `GameEngine`. `WebApi` maps requests to `startHand`, `processAction` and `processDraw`, and maps engine views and events to JSON. Each seat has a token, and a request is answered with only that seat's private cards, so the same API serves a shared device now and one phone per player later. The client renders `legalActions` and never decides what is legal.
+In the first GUI version (DECISIONS.md D-24) the GUI is a React single-page app in `interfaces/gui/`. It never links the engine; it talks JSON to `interfaces/web/`, a C++ adapter (`WebApi`) plus an HTTP server (`poker_web`) that owns the `GameEngine`. `WebApi` maps requests to `startHand`, `processAction` and `processDraw`, and maps engine views and events to JSON. Each seat has a token, and a request is answered with only that seat's private cards, so the same API serves a shared device now and one phone per player later. The client renders `legalActions` and never decides what is legal. A player on their own device learns of changes by long polling (D-25). The client also ships a web app manifest and icons so a phone can add it to the home screen; there is no service worker or offline mode.
 
 Neither presentation implementation may directly modify internal game state.
 

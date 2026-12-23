@@ -7,12 +7,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, { token, body, query } = {}) {
+async function request(method, path, { token, body, query, signal } = {}) {
   const url = query ? `${path}?${new URLSearchParams(query)}` : path;
   let response;
   try {
     response = await fetch(url, {
       method,
+      signal,
       headers: { ...(token ? { 'X-Player-Token': token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -31,7 +32,9 @@ async function request(method, path, { token, body, query } = {}) {
 
 export const api = {
   createGame: (settings) => request('POST', '/api/games', { body: settings }),
-  state: (gameId, token, since = 0) => request('GET', `/api/games/${gameId}`, { token, query: { since: String(since) } }),
+  // With wait > 0 the server holds the reply until something happens after `since`, up to that many seconds.
+  state: (gameId, token, since = 0, { wait = 0, signal } = {}) =>
+    request('GET', `/api/games/${gameId}`, { token, signal, query: { since: String(since), ...(wait ? { wait: String(wait) } : {}) } }),
   startHand: (gameId, token, since = 0) => request('POST', `/api/games/${gameId}/start`, { token, query: { since: String(since) } }),
   act: (gameId, token, action, since = 0) =>
     request('POST', `/api/games/${gameId}/action`, { token, body: action, query: { since: String(since) } }),

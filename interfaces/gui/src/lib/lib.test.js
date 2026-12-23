@@ -127,7 +127,11 @@ describe('seat links', () => {
     expect(isLocalHost('127.0.0.1')).toBe(true);
     expect(isLocalHost('192.168.1.5')).toBe(false);
   });
-  it('polls less often when the tab is hidden', () => {
-    expect(pollDelay(false)).toBeLessThan(pollDelay(true));
+  it('polls again at once after news or a held reply, and pauses after a quick empty one', () => {
+    expect(pollDelay({ changed: true, elapsedMs: 5, hidden: false })).toBe(0);
+    expect(pollDelay({ changed: false, elapsedMs: 25000, hidden: true })).toBe(0);
+    const visible = pollDelay({ changed: false, elapsedMs: 5, hidden: false });
+    expect(visible).toBeGreaterThan(0);
+    expect(visible).toBeLessThan(pollDelay({ changed: false, elapsedMs: 5, hidden: true }));
   });
 });
