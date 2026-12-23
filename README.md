@@ -291,6 +291,18 @@ See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for detailed acceptanc
 
 This section is the complete guide, from a fresh checkout to playing. Everything runs on your own machine. The first configure and `npm install` need network access (they download GoogleTest, nlohmann/json, cpp-httplib and the React tooling).
 
+### Quick start
+
+With a C++20 compiler, CMake, Git and Node.js installed, run from the project folder:
+
+```bash
+cmake --preset debug && cmake --build --preset debug
+(cd interfaces/gui && npm install && npm run build)
+./build/debug/poker_web
+```
+
+Then open <http://127.0.0.1:8080>. The steps below explain each part and the optional features.
+
 ### Prerequisites
 
 | Tool | Needed for | Notes |
@@ -299,6 +311,7 @@ This section is the complete guide, from a fresh checkout to playing. Everything
 | CMake 3.21 or newer | build | Presets are used (`debug`, `release`). |
 | Git | getting the code | |
 | Node.js 18 or newer and npm | the web client only | CI uses Node 22. Not needed for the CLI or the C++ tests. |
+| PostgreSQL, libpq and libsodium | user accounts only | Optional; see "Accounts and recorded results". |
 
 ### Step 1: Get the code
 
@@ -379,9 +392,24 @@ Open `http://192.168.1.5:8080` (use your own address) in the browser on the comp
 
 **Playing the computer.** Set "Computer players" on the start screen. They move as soon as it is their turn. They are simple opponents and see only their own cards.
 
-**Accounts and recorded results.** With a PostgreSQL database the server asks players to register and log in, and records each hand they play. It needs libpq and libsodium when building (macOS: `brew install postgresql@18 libsodium`; Debian or Ubuntu: `apt install libpq-dev libsodium-dev postgresql`).
+**Accounts and recorded results.** With a PostgreSQL database the server asks players to register and log in, and records each hand they play. Install the database and the libraries first:
 
 ```bash
+# macOS (Homebrew)
+brew install postgresql@18 libpq libsodium
+brew services start postgresql@18
+export PATH="$(brew --prefix postgresql@18)/bin:$PATH"   # so that createdb is found
+
+# Debian or Ubuntu
+sudo apt install postgresql libpq-dev libsodium-dev
+sudo systemctl start postgresql
+sudo -u postgres createuser --createdb "$USER"             # once, so that you can create databases
+```
+
+Then build again. If CMake prints `libpq or libsodium not found: building without accounts`, a library is missing; after installing it, delete `build/debug` and build once more.
+
+```bash
+cmake --preset debug && cmake --build --preset debug
 createdb poker_dev                                  # once; the server creates its tables
 ./build/debug/poker_web --db "dbname=poker_dev"
 ```
@@ -427,7 +455,42 @@ cmake -S . -B build/asan -DPOKER_ENABLE_SANITIZERS=ON && cmake --build build/asa
 
 `.clang-format` and `.editorconfig` describe the code style (Allman braces, 4 spaces). Formatting is not enforced by CI.
 
-## 11. Core Engineering Principles
+## 11. Changelog
+
+Newest first. There are no numbered releases yet, so entries are grouped by date. `D-NN` refers to [DECISIONS.md](docs/DECISIONS.md).
+
+### 2026-12-23
+
+**Added**
+
+- Computer players in the terminal (`--bots N`) and the web client (D-29).
+- Self-play training for the computer players with `poker_train`, used through `--bot-policy DIR` (D-30).
+- User accounts: register, log in, log out, recorded hands and "My stats", stored in PostgreSQL through `--db` (D-31).
+- Saving web games across server restarts with `--save-dir DIR` (D-27).
+- Hand history in the web client and the CLI `history` command (D-26).
+- Home-screen manifest and icons for phones.
+
+**Changed**
+
+- The web client now uses long polling, so other players' moves appear almost at once (D-25).
+- CI runs the account database tests in the sanitizer job.
+
+**Security**
+
+- The web server alone chooses the shuffle seed and no longer sends it to browsers (D-28).
+
+### 2026-12-22
+
+**Added**
+
+- Project documentation and specification.
+- Engine: cards, deck, players, hand evaluation, game lifecycle, betting, main and side pots, showdown.
+- Texas Hold'em, Omaha (Pot-Limit) and Five-Card Draw.
+- Hot-seat command-line game.
+- React web client and C++ JSON API, on one shared device or one phone per player (D-24).
+- CI on Linux and macOS, and code formatting conventions.
+
+## 12. Core Engineering Principles
 
 ### Correctness before features
 
@@ -457,7 +520,7 @@ Prefer clear responsibilities and simple abstractions over unnecessary complexit
 
 Private cards, player actions, and game state must be exposed only to the appropriate participants. Future network multiplayer will require additional security controls.
 
-## 12. Current Project Status
+## 13. Current Project Status
 
 Phases 0 to 9 are complete: Texas Hold'em, Omaha and Five-Card Draw are playable in the terminal, with automated tests. Phase 10 has a first version, the React web client.
 
@@ -467,7 +530,7 @@ Still open:
 - Formatting is described in `.clang-format` but not enforced in CI.
 - The rest of Phase 11 (replay, CLI save, stronger computer players, statistics) and network multiplayer (Phase 12).
 
-## 13. Future Possibilities
+## 14. Future Possibilities
 
 Once the core engine is stable, the architecture may support:
 
@@ -485,7 +548,7 @@ Once the core engine is stable, the architecture may support:
 
 These are future possibilities, not requirements for the initial MVP.
 
-## 14. Contributing and Development Workflow
+## 15. Contributing and Development Workflow
 
 Before implementing a feature:
 
@@ -500,7 +563,7 @@ Before implementing a feature:
 
 All contributions should follow `AGENTS.md`.
 
-## 15. License
+## 16. License
 
 License selection is pending.
 
