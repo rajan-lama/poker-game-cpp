@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GameJournal.hpp"
+
 #include "poker/engine/GameEngine.hpp"
 
 #include <condition_variable>
@@ -35,6 +37,9 @@ namespace poker::web
     /// rules. Each seat has an unguessable token, and a request only ever sees that seat's private
     /// cards. It does not touch sockets, so tests call `handle` directly.
     ///
+    /// With a save directory, games survive a restart (D-27): each accepted move is journalled and
+    /// replayed through the engine by the next WebApi made with the same directory.
+    ///
     ///   POST /api/games                  create a game        -> gameId and one token per seat
     ///   GET  /api/games/{id}?since=N     state for the token's seat, plus events after sequence N
     ///                                    with wait=S, the reply is held up to S (max 25) seconds
@@ -51,6 +56,7 @@ namespace poker::web
             std::function<std::uint64_t()> seedSource;   ///< Shuffle seed when the request gives none.
             std::function<std::string()> tokenSource;    ///< Unguessable ids and tokens.
             std::size_t maxGames = 200;
+            std::optional<std::filesystem::path> saveDir;   ///< Where games are saved; none if empty.
             std::size_t maxWaiters = 32;   ///< Held requests at once; past this, a wait is answered at once.
         };
 
@@ -58,6 +64,10 @@ namespace poker::web
         explicit WebApi(Options options);
 
         [[nodiscard]] ApiResponse handle(const ApiRequest& request);
+
+        /// Saved games brought back, and saved files that could not be (they are left untouched).
+        [[nodiscard]] std::size_t restoredGames() const { return restored_; }
+        [[nodiscard]] const std::vector<std::string>& unreadableGames() const { return unreadable_; }
 
     private:
         struct Seat
@@ -80,9 +90,16 @@ namespace poker::web
             std::vector<Seat> seats;
             std::vector<LogEntry> log;
             std::size_t nextSeq = 1;
+            std::string id;
+            bool saved = false;   ///< Whether a journal file is being kept.
         };
 
         ApiResponse createGame(const ApiRequest& request);
+        /// Builds a game from the settings; seats get ids and names but no tokens. On failure, the reply.
+        [[nodiscard]] std::optional<Game> buildGame(const nlohmann::json& settings, std::uint64_t seed, ApiResponse& error) const;
+        void restoreAll();
+        [[nodiscard]] bool restore(const GameJournal::Saved& saved);
+        void journalMove(Game& game, const Seat& seat, const std::string& op, const std::string& body);
         ApiResponse showGame(Game& game, const ApiRequest& request, std::unique_lock<std::mutex>& lock);
         ApiResponse showHistory(const Game& game, const ApiRequest& request) const;
         ApiResponse startHand(Game& game, const ApiRequest& request);
@@ -98,5 +115,8 @@ namespace poker::web
         std::mutex mutex_;
         std::condition_variable changed_;   ///< Signalled whenever a game's log grows.
         std::size_t waiters_ = 0;
+        std::optional<GameJournal> journal_;
+        std::size_t restored_ = 0;
+        std::vector<std::string> unreadable_;
     };
 }

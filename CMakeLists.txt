@@ -163,7 +163,7 @@ if(POKER_BUILD_WEB)
     )
     FetchContent_MakeAvailable(nlohmann_json cpp_httplib)
 
-    add_library(poker_web_lib STATIC interfaces/web/WebApi.cpp)
+    add_library(poker_web_lib STATIC interfaces/web/WebApi.cpp interfaces/web/GameJournal.cpp)
     target_include_directories(poker_web_lib PUBLIC interfaces/web)
     # SYSTEM: third-party headers must not trigger our warning flags.
     target_include_directories(poker_web_lib SYSTEM PUBLIC ${nlohmann_json_SOURCE_DIR}/include)

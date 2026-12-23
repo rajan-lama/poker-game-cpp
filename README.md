@@ -281,7 +281,7 @@ Development will proceed incrementally.
 | 8     | Omaha                        | Complete |
 | 9     | Five-Card Draw               | Complete |
 | 10    | GUI interface                | Web client (React) working, shared device or one phone per player; mobile packaging open |
-| 11    | Advanced features and AI     | Started: hand history |
+| 11    | Advanced features and AI     | Started: hand history, saved web games |
 | 12    | Network multiplayer          | Future  |
 
 See [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for detailed acceptance criteria.
@@ -375,7 +375,7 @@ Open `http://192.168.1.5:8080` (use your own address) in the browser on the comp
 
 **Add to the home screen.** Open your seat link on the phone, then use the browser's "Add to Home Screen" to get an app icon. The app still needs the running server; there is no offline mode.
 
-**Resuming.** Reloading the page keeps your seat. A game lives in the server's memory, so stopping the server ends all games.
+**Resuming.** Reloading the page keeps your seat. By default a game lives in the server's memory, so stopping the server ends all games. Start it with `--save-dir poker-saves` to keep games across restarts. Those files contain every seat's link token and the shuffle seed (enough to work out all the cards), so do not share them.
 
 **Card artwork.** `assets-bk/` holds the artwork supplied by the project owner (`game/cards-svg/` has the 52 card faces, `game/card_back.png`, `game/table.svg`, dealer and blind markers). `npm run assets` copies the cards into `interfaces/gui/public/cards`, and the next `npm run build` includes them. Without them the client draws plain CSS cards, so everything works either way. The artwork comes from the owner's `texas-2026` project, which is marked `UNLICENSED`, so `assets-bk/` and the copied cards are git-ignored until the redistribution rights are confirmed. No image in this project was generated.
 
@@ -388,7 +388,7 @@ Open `http://192.168.1.5:8080` (use your own address) in the browser on the comp
 | `poker_web` says "No built client" | Run `npm install && npm run build` in `interfaces/gui`, then start the server again. |
 | `Could not listen on 127.0.0.1:8080` | Another program uses the port. Use `--port 9000` and open that port instead. |
 | The page says it cannot reach the server | The server is not running. Start `./build/debug/poker_web`. |
-| "This seat is not valid for the game any more" | The server was restarted, so the game is gone. Create a new game. |
+| "This seat is not valid for the game any more" | The server was restarted without `--save-dir`, so the game is gone. Create a new game. |
 | Other phones cannot open the link | See "Playing on other phones": use `--host 0.0.0.0` and your computer's network address, not `127.0.0.1`. |
 | Cards look like plain text cards | Optional artwork is missing: `npm run assets`, then `npm run build`. |
 | `npm install` prints "install-scripts ... blocked" | Expected and safe to ignore; the build and tests work without those scripts. |
@@ -443,7 +443,7 @@ Still open:
 
 - Web client: offline support (needs HTTPS), Capacitor packaging, animations.
 - Formatting is described in `.clang-format` but not enforced in CI.
-- The rest of Phase 11 (replay, save and restore, AI players, statistics) and network multiplayer (Phase 12).
+- The rest of Phase 11 (replay, CLI save, AI players, statistics) and network multiplayer (Phase 12).
 
 ## 13. Future Possibilities
 

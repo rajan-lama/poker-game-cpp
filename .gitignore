@@ -40,6 +40,9 @@ Thumbs.db
 # Logs
 *.log
 
+# Saved games (poker_web --save-dir): they contain seat tokens and shuffle seeds
+/poker-saves/
+
 # Temporary files
 *.tmp
 *.swp

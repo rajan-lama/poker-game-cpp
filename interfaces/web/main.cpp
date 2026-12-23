@@ -17,10 +17,11 @@ namespace
 
     void usage()
     {
-        std::cout << "Usage: poker_web [--host H] [--port N] [--static DIR]\n"
+        std::cout << "Usage: poker_web [--host H] [--port N] [--static DIR] [--save-dir DIR]\n"
                      "  --host H     Address to listen on (default 127.0.0.1; use 0.0.0.0 for other devices on your network).\n"
                      "  --port N     Port (default 8080).\n"
-                     "  --static DIR The built React client (default: interfaces/gui/dist).\n";
+                     "  --static DIR The built React client (default: interfaces/gui/dist).\n"
+                     "  --save-dir DIR  Keep games in DIR so they survive a restart (off by default).\n";
     }
 }
 
@@ -29,6 +30,7 @@ int main(int argc, char** argv)
     std::string host = "127.0.0.1";
     int port = 8080;
     std::filesystem::path staticDir = POKER_GUI_DIST_DIR;
+    poker::web::WebApi::Options options;
 
     for (int i = 1; i < argc; ++i)
     {
@@ -38,6 +40,7 @@ int main(int argc, char** argv)
         const std::string value = argv[++i];
         if (arg == "--host") { host = value; }
         else if (arg == "--static") { staticDir = value; }
+        else if (arg == "--save-dir") { options.saveDir = value; }
         else if (arg == "--port")
         {
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), port);
@@ -50,7 +53,13 @@ int main(int argc, char** argv)
         else { std::cerr << "Unknown option " << arg << "\n"; usage(); return 2; }
     }
 
-    poker::web::WebApi api;
+    const bool saving = options.saveDir.has_value();
+    poker::web::WebApi api(std::move(options));
+    if (saving)
+    {
+        std::cout << "Restored " << api.restoredGames() << " saved game(s).\n";
+        for (const auto& id : api.unreadableGames()) { std::cerr << "Could not restore saved game " << id << "; its file was left as it is.\n"; }
+    }
     httplib::Server server;
     server.set_payload_max_length(MAX_BODY_BYTES);
     server.new_task_queue = [] { return new httplib::ThreadPool(SERVER_THREADS); };

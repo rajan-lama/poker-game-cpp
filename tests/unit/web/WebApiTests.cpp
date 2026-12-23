@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <thread>
 
@@ -487,4 +489,126 @@ TEST(WebApiHistoryTest, NeedsASeatTokenAndGet)
 
     EXPECT_EQ(call(api, "GET", gamePath(game, "/history"), "nobody").status, 401);
     EXPECT_EQ(call(api, "POST", gamePath(game, "/history"), game.tokens[0]).status, 405);
+}
+
+namespace
+{
+    /// A fresh directory per test, removed afterwards.
+    struct SaveDir
+    {
+        std::filesystem::path path;
+
+        SaveDir()
+            : path(std::filesystem::temp_directory_path() /
+                   ("poker-save-" + std::string(::testing::UnitTest::GetInstance()->current_test_info()->name())))
+        {
+            std::filesystem::remove_all(path);
+        }
+        ~SaveDir() { std::filesystem::remove_all(path); }
+
+        [[nodiscard]] WebApi open() const
+        {
+            WebApi::Options options;
+            options.saveDir = path;
+            return WebApi(std::move(options));
+        }
+    };
+
+    std::vector<json> everySeat(WebApi& api, const Created& game)
+    {
+        std::vector<json> views;
+        for (std::size_t i = 0; i < game.tokens.size(); ++i) { views.push_back(state(api, game, i)); }
+        return views;
+    }
+}
+
+TEST(WebApiSaveTest, ARestartedServerShowsEverySeatTheSameGameAndPlaysOn)
+{
+    const SaveDir dir;
+    Created game;
+    std::vector<json> before;
+    {
+        WebApi api = dir.open();
+        game = create(api, holdemBody());
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+        playPassively(api, game);
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[1]).status, 200);
+        before = everySeat(api, game);
+    }
+    WebApi again = dir.open();
+    EXPECT_EQ(again.restoredGames(), 1U);
+    EXPECT_EQ(everySeat(again, game), before);
+    playPassively(again, game);
+
+    const json finished = state(again, game, 0);
+    WebApi third = dir.open();
+    EXPECT_EQ(state(third, game, 0), finished) << "moves made after a restart are saved too";
+}
+
+TEST(WebApiSaveTest, ADrawExchangeIsRestored)
+{
+    const SaveDir dir;
+    Created game;
+    std::vector<json> before;
+    {
+        WebApi api = dir.open();
+        game = create(api, R"({"variant":"draw","names":["Ann","Bob"]})");
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+        for (int guard = 0; guard < 10 && state(api, game, 0)["phase"] != "draw"; ++guard)
+        {
+            const std::size_t turn = state(api, game, 0)["currentPlayer"].get<std::size_t>() - 1;
+            const bool canCheck = state(api, game, turn)["you"]["legalActions"]["canCheck"].get<bool>();
+            ASSERT_EQ(call(api, "POST", gamePath(game, "/action"), game.tokens[turn],
+                           canCheck ? R"({"type":"check"})" : R"({"type":"call"})").status, 200);
+        }
+        const std::size_t turn = state(api, game, 0)["currentPlayer"].get<std::size_t>() - 1;
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/draw"), game.tokens[turn], R"({"discard":[0,2]})").status, 200);
+        before = everySeat(api, game);
+    }
+    WebApi again = dir.open();
+    EXPECT_EQ(everySeat(again, game), before);
+}
+
+TEST(WebApiSaveTest, ACutOffLastLineIsDroppedAndLaterMovesStillSave)
+{
+    const SaveDir dir;
+    Created game;
+    {
+        WebApi api = dir.open();
+        game = create(api, holdemBody());
+    }
+    std::ofstream(dir.path / (game.id + ".jsonl"), std::ios::app) << R"({"op":"sta)";
+    {
+        WebApi api = dir.open();
+        ASSERT_EQ(api.restoredGames(), 1U);
+        ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+    }
+    WebApi api = dir.open();
+    EXPECT_EQ(state(api, game, 0)["hand"], 1);
+}
+
+TEST(WebApiSaveTest, ADamagedFileIsReportedAndLeftAlone)
+{
+    const SaveDir dir;
+    std::filesystem::create_directories(dir.path);
+    const auto file = dir.path / "bad.jsonl";
+    std::ofstream(file) << R"({"version":99})" << '\n';
+
+    WebApi api = dir.open();
+    EXPECT_EQ(api.restoredGames(), 0U);
+    EXPECT_EQ(api.unreadableGames(), std::vector<std::string>{"bad"});
+    EXPECT_TRUE(std::filesystem::exists(file));
+}
+
+TEST(WebApiSaveTest, SavedFilesAreReadableByTheirOwnerOnly)
+{
+    namespace fs = std::filesystem;
+    const SaveDir dir;
+    WebApi api = dir.open();
+    const Created game = create(api, holdemBody());
+    ASSERT_EQ(call(api, "POST", gamePath(game, "/start"), game.tokens[0]).status, 200);
+
+    const auto others = fs::perms::group_all | fs::perms::others_all;
+    EXPECT_EQ(fs::status(dir.path / (game.id + ".jsonl")).permissions() & others, fs::perms::none);
+    EXPECT_EQ(fs::status(dir.path).permissions() & others, fs::perms::none);
 }

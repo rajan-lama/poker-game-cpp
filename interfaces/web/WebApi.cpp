@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <iostream>
 #include <random>
 #include <variant>
 
@@ -17,6 +18,7 @@ namespace poker::web
     {
         constexpr std::size_t MAX_NAME_LENGTH = 24;
         constexpr std::size_t MAX_WAIT_SECONDS = 25;
+        constexpr int JOURNAL_VERSION = 1;
 
         template <class... Ts>
         struct Overloaded : Ts...
@@ -309,6 +311,11 @@ namespace poker::web
             };
         }
         if (!options_.tokenSource) { options_.tokenSource = [] { return randomHex(16); }; }
+        if (options_.saveDir)
+        {
+            journal_.emplace(*options_.saveDir);
+            restoreAll();
+        }
     }
 
     ApiResponse WebApi::handle(const ApiRequest& request)
@@ -361,28 +368,62 @@ namespace poker::web
         if (!body) { return failure(400, "invalidJson", "The request body must be a JSON object."); }
         if (games_.size() >= options_.maxGames) { return failure(503, "tooManyGames", "The server is full."); }
 
+        std::uint64_t seed = options_.seedSource();
+        if (const auto it = body->find("seed"); it != body->end())
+        {
+            if (!it->is_number_unsigned()) { return failure(400, "invalidSeed", "seed must be a whole number."); }
+            seed = it->get<std::uint64_t>();
+        }
+        ApiResponse error;
+        auto game = buildGame(*body, seed, error);
+        if (!game) { return error; }
+
+        for (Seat& seat : game->seats) { seat.token = options_.tokenSource(); }
+        game->id = options_.tokenSource();
+        json players = json::array();
+        json saved = json::array();
+        for (const Seat& seat : game->seats)
+        {
+            players.push_back({{"id", seat.id.value()}, {"name", seat.name}, {"token", seat.token}});
+            saved.push_back(seat.token);
+        }
+        if (journal_)
+        {
+            if (!journal_->create(game->id, {{"version", JOURNAL_VERSION}, {"seed", seed}, {"settings", *body}, {"tokens", saved}}))
+            {
+                return failure(500, "saveFailed", "The game could not be saved.");
+            }
+            game->saved = true;
+        }
+        const std::string id = game->id;
+        games_.emplace(id, std::move(*game));
+        return reply(201, json{{"gameId", id}, {"seed", seed}, {"players", players}});
+    }
+
+    std::optional<WebApi::Game> WebApi::buildGame(const json& settings, std::uint64_t seed, ApiResponse& error) const
+    {
         domain::GameVariant variant = domain::GameVariant::TexasHoldem;
-        if (const auto it = body->find("variant"); it != body->end())
+        if (const auto it = settings.find("variant"); it != settings.end())
         {
             const std::string v = it->is_string() ? it->get<std::string>() : "";
             if (v == "holdem") { variant = domain::GameVariant::TexasHoldem; }
             else if (v == "omaha") { variant = domain::GameVariant::Omaha; }
             else if (v == "draw") { variant = domain::GameVariant::FiveCardDraw; }
-            else { return failure(400, "invalidVariant", "variant must be holdem, omaha or draw."); }
+            else { { error = failure(400, "invalidVariant", "variant must be holdem, omaha or draw."); return std::nullopt; } }
         }
         domain::GameConfig config = domain::GameConfig::defaultsFor(variant);
 
-        if (const auto it = body->find("structure"); it != body->end())
+        if (const auto it = settings.find("structure"); it != settings.end())
         {
             const std::string s = it->is_string() ? it->get<std::string>() : "";
             if (s == "nolimit") { config.bettingStructure = domain::BettingStructure::NoLimit; }
             else if (s == "potlimit") { config.bettingStructure = domain::BettingStructure::PotLimit; }
             else if (s == "fixedlimit") { config.bettingStructure = domain::BettingStructure::FixedLimit; }
-            else { return failure(400, "invalidStructure", "structure must be nolimit, potlimit or fixedlimit."); }
+            else { { error = failure(400, "invalidStructure", "structure must be nolimit, potlimit or fixedlimit."); return std::nullopt; } }
         }
         const auto chipField = [&](const char* key, domain::ChipAmount& target, bool allowZero) -> bool {
-            const auto it = body->find(key);
-            if (it == body->end()) { return true; }
+            const auto it = settings.find(key);
+            if (it == settings.end()) { return true; }
             if (allowZero && it->is_number_integer() && it->get<std::int64_t>() == 0)
             {
                 target = domain::ChipAmount(0);
@@ -396,46 +437,106 @@ namespace poker::web
         if (!chipField("chips", config.startingChips, false) || !chipField("smallBlind", config.smallBlind, false) ||
             !chipField("bigBlind", config.bigBlind, false) || !chipField("ante", config.ante, true))
         {
-            return failure(400, "invalidAmount", "chips, blinds and ante must be whole numbers (ante may be 0).");
+            { error = failure(400, "invalidAmount", "chips, blinds and ante must be whole numbers (ante may be 0)."); return std::nullopt; }
         }
 
-        const auto namesIt = body->find("names");
-        if (namesIt == body->end() || !namesIt->is_array()) { return failure(400, "invalidNames", "names must be a list of 2 to 9 names."); }
+        const auto namesIt = settings.find("names");
+        if (namesIt == settings.end() || !namesIt->is_array()) { { error = failure(400, "invalidNames", "names must be a list of 2 to 9 names."); return std::nullopt; } }
         std::vector<PlayerRegistration> registrations;
         std::vector<Seat> seats;
         for (const json& entry : *namesIt)
         {
-            if (!entry.is_string()) { return failure(400, "invalidNames", "Every name must be text."); }
+            if (!entry.is_string()) { { error = failure(400, "invalidNames", "Every name must be text."); return std::nullopt; } }
             std::string name = entry.get<std::string>();
             if (name.empty() || name.size() > MAX_NAME_LENGTH)
             {
-                return failure(400, "invalidNames", "Names must be 1 to 24 characters.");
+                { error = failure(400, "invalidNames", "Names must be 1 to 24 characters."); return std::nullopt; }
             }
             const auto id = domain::PlayerId(static_cast<std::uint32_t>(registrations.size() + 1));
             registrations.push_back({id, name});
             seats.push_back({id, std::move(name), options_.tokenSource()});
         }
 
-        std::uint64_t seed = options_.seedSource();
-        if (const auto it = body->find("seed"); it != body->end())
-        {
-            if (!it->is_number_unsigned()) { return failure(400, "invalidSeed", "seed must be a whole number."); }
-            seed = it->get<std::uint64_t>();
-        }
         config.randomSeed = seed;
 
         auto created = GameEngine::create(config, std::move(registrations), std::make_unique<common::SeededRandomProvider>(seed));
         if (!created)
         {
-            return failure(400, created.error() == EngineError::InvalidPlayerCount ? "invalidNames" : "invalidConfig",
-                           "The game settings are not valid for this variant.");
+            error = failure(400, created.error() == EngineError::InvalidPlayerCount ? "invalidNames" : "invalidConfig",
+                            "The game settings are not valid for this variant.");
+            return std::nullopt;
         }
+        return Game{std::move(created).value(), std::move(seats), {}, 1, {}, false};
+    }
 
-        const std::string id = options_.tokenSource();
-        json players = json::array();
-        for (const Seat& seat : seats) { players.push_back({{"id", seat.id.value()}, {"name", seat.name}, {"token", seat.token}}); }
-        games_.emplace(id, Game{std::move(created).value(), std::move(seats), {}, 1});
-        return reply(201, json{{"gameId", id}, {"seed", seed}, {"players", players}});
+    // ------------------------------------------------------------------ saving and restoring
+
+    void WebApi::journalMove(Game& game, const Seat& seat, const std::string& op, const std::string& body)
+    {
+        if (!game.saved) { return; }
+        // A finished session has nothing to resume. A file that cannot be extended is removed, because
+        // restoring it later would silently take the game back to an earlier point.
+        const json move{{"op", op}, {"seat", seat.id.value()}, {"body", body}, {"seq", game.nextSeq}};
+        const bool over = game.engine.isSessionOver();
+        if (over || !journal_->append(game.id, move))
+        {
+            if (!over) { std::cerr << "Could not save game " << game.id << "; it will not survive a restart.\n"; }
+            journal_->remove(game.id);
+            game.saved = false;
+        }
+    }
+
+    void WebApi::restoreAll()
+    {
+        for (const auto& saved : journal_->load())
+        {
+            if (games_.size() < options_.maxGames && restore(saved)) { ++restored_; }
+            else { unreadable_.push_back(saved.id); }
+        }
+    }
+
+    bool WebApi::restore(const GameJournal::Saved& saved)
+    {
+        try
+        {
+            if (saved.lines.empty()) { return false; }
+            const json& header = saved.lines.front();
+            if (header.at("version") != JOURNAL_VERSION) { return false; }
+            ApiResponse error;
+            auto game = buildGame(header.at("settings"), header.at("seed").get<std::uint64_t>(), error);
+            if (!game || header.at("tokens").size() != game->seats.size()) { return false; }
+            for (std::size_t i = 0; i < game->seats.size(); ++i) { game->seats[i].token = header.at("tokens")[i].get<std::string>(); }
+            game->id = saved.id;
+
+            // Replayed with saving off, through the same code as live requests.
+            for (std::size_t i = 1; i < saved.lines.size(); ++i)
+            {
+                const json& move = saved.lines[i];
+                const auto id = move.at("seat").get<std::uint32_t>();
+                if (id == 0 || id > game->seats.size()) { return false; }
+                ApiRequest request;
+                request.method = "POST";
+                request.token = game->seats[id - 1].token;
+                request.body = move.at("body").get<std::string>();
+                const auto op = move.at("op").get<std::string>();
+                const ApiResponse done = op == "start"  ? startHand(*game, request)
+                                         : op == "action" ? act(*game, request)
+                                         : op == "draw"   ? draw(*game, request)
+                                                          : failure(400, "invalidOp", "Unknown move.");
+                // A different event count means the rules no longer play this game the way it was saved.
+                if (done.status != 200 || move.at("seq") != game->nextSeq) { return false; }
+            }
+            // Rewriting drops a cut-off last line, so later moves are not appended after it.
+            // If it cannot, the game is not offered: playing on unsaved would leave a stale file to restore later.
+            if (!journal_->rewrite(saved.id, saved.lines)) { return false; }
+            game->saved = true;
+            games_.emplace(saved.id, std::move(*game));
+            return true;
+        }
+        catch (const json::exception&)
+        {
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------ reading state
@@ -562,6 +663,7 @@ namespace poker::web
             return failure(409, code, "A new hand cannot be dealt now.");
         }
         record(game, started.value());
+        journalMove(game, *seat, "start", request.body);
         return reply(200, stateFor(game, *seat, *since));
     }
 
@@ -595,6 +697,7 @@ namespace poker::web
             return failure(409, actionErrorCode(result.error()), "That action is not allowed right now.");
         }
         record(game, result.value());
+        journalMove(game, *seat, "action", request.body);
         return reply(200, stateFor(game, *seat, *since));
     }
 
@@ -623,6 +726,7 @@ namespace poker::web
         auto result = game.engine.processDraw(seat->id, discards);
         if (!result) { return failure(409, drawErrorCode(result.error()), "That exchange is not allowed right now."); }
         record(game, result.value());
+        journalMove(game, *seat, "draw", request.body);
         return reply(200, stateFor(game, *seat, *since));
     }
 }
