@@ -53,9 +53,10 @@ namespace poker::web
     public:
         struct Options
         {
-            std::function<std::uint64_t()> seedSource;   ///< Shuffle seed when the request gives none.
+            std::function<std::uint64_t()> seedSource;   ///< Shuffle seed of each new game.
             std::function<std::string()> tokenSource;    ///< Unguessable ids and tokens.
             std::size_t maxGames = 200;
+            bool allowClientSeed = false;   ///< For tests only: whoever picks or learns the seed knows every card.
             std::optional<std::filesystem::path> saveDir;   ///< Where games are saved; none if empty.
             std::size_t maxWaiters = 32;   ///< Held requests at once; past this, a wait is answered at once.
         };

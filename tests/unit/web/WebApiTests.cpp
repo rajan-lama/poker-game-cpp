@@ -24,6 +24,7 @@ namespace
     {
         WebApi::Options options;
         options.maxGames = maxGames;
+        options.allowClientSeed = true;
         auto counter = std::make_shared<int>(0);
         options.tokenSource = [counter] { return "tok" + std::to_string(++*counter); };
         options.seedSource = [] { return std::uint64_t{99}; };
@@ -97,7 +98,7 @@ TEST(WebApiCreateTest, ReturnsAGameIdAndOneTokenPerSeat)
     std::set<std::string> tokens;
     for (const auto& p : data["players"]) { tokens.insert(p["token"]); }
     EXPECT_EQ(tokens.size(), 3U);
-    EXPECT_EQ(data["seed"], 7);
+    EXPECT_FALSE(data.contains("seed")) << "the seed would reveal every card";
 }
 
 TEST(WebApiCreateTest, RejectsBadSettingsWithACodeAndTouchesNothing)
@@ -430,6 +431,7 @@ TEST(WebApiWaitTest, DoesNotHoldRequestsPastTheLimit)
 {
     WebApi::Options options;
     options.maxWaiters = 0;
+    options.allowClientSeed = true;
     WebApi api(std::move(options));
     const Created game = create(api, holdemBody());
 
@@ -510,6 +512,7 @@ namespace
         {
             WebApi::Options options;
             options.saveDir = path;
+            options.allowClientSeed = true;
             return WebApi(std::move(options));
         }
     };
@@ -611,4 +614,16 @@ TEST(WebApiSaveTest, SavedFilesAreReadableByTheirOwnerOnly)
     const auto others = fs::perms::group_all | fs::perms::others_all;
     EXPECT_EQ(fs::status(dir.path / (game.id + ".jsonl")).permissions() & others, fs::perms::none);
     EXPECT_EQ(fs::status(dir.path).permissions() & others, fs::perms::none);
+}
+
+TEST(WebApiCreateTest, ByDefaultAClientCannotChooseOrLearnTheShuffle)
+{
+    WebApi api;
+    const auto chosen = call(api, "POST", "/api/games", "", holdemBody());
+    EXPECT_EQ(chosen.status, 400);
+    EXPECT_EQ(parse(chosen)["error"]["code"], "seedNotAllowed");
+
+    const auto created = call(api, "POST", "/api/games", "", R"({"names":["Ann","Bob"]})");
+    ASSERT_EQ(created.status, 201) << created.body;
+    EXPECT_FALSE(parse(created).contains("seed"));
 }

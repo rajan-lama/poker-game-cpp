@@ -371,6 +371,7 @@ namespace poker::web
         std::uint64_t seed = options_.seedSource();
         if (const auto it = body->find("seed"); it != body->end())
         {
+            if (!options_.allowClientSeed) { return failure(400, "seedNotAllowed", "The server chooses the shuffle."); }
             if (!it->is_number_unsigned()) { return failure(400, "invalidSeed", "seed must be a whole number."); }
             seed = it->get<std::uint64_t>();
         }
@@ -397,7 +398,7 @@ namespace poker::web
         }
         const std::string id = game->id;
         games_.emplace(id, std::move(*game));
-        return reply(201, json{{"gameId", id}, {"seed", seed}, {"players", players}});
+        return reply(201, json{{"gameId", id}, {"players", players}});
     }
 
     std::optional<WebApi::Game> WebApi::buildGame(const json& settings, std::uint64_t seed, ApiResponse& error) const
